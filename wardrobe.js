@@ -63,7 +63,9 @@
     playerLooks[r]=item;
     if(persist){
       outfits[r]={...item};
-      try{localStorage.setItem('star-post.outfits',JSON.stringify(outfits.map(encode)))}catch{}
+      let ok=true;
+      try{localStorage.setItem('star-post.outfits',JSON.stringify(outfits.map(encode)))}catch{ok=false}
+      window.SaveVault?.mark('outfit',ok);
     }
   }
   function pic(path) {
@@ -373,7 +375,9 @@
     const c=canvas.getContext('2d');const w=canvas.width,h=canvas.height;
     c.clearRect(0,0,w,h);c.imageSmoothingEnabled=false;
     if(kind==='hero'||kind==='preset'||kind==='accessory'){
-      draw(c,0,0,w/2,h*.93,min(w*1.06,h*(look.hero===5?.775:.81))*size,1,{look,t,...options});
+      const center=look.hero===4?.545:.5;
+      const fit=look.hero===5?.747:look.hero===1?.748:.76;
+      draw(c,0,0,w*center,h*(look.hero===5?.902:.925),min(w*1.03,h*fit)*size,1,{look,t,...options});
     }else if(kind==='trail'){
       if(!look.trail)return;
       for(let j=0;j<5;j++)sparkle(c,w*(.2+j*.15),h*(.53+.18*sin(j*2)),w*(.041+.022*(j%3)),trailColors[look.trail]);
@@ -383,6 +387,20 @@
     }
   }
   function name(r){return names[playerLooks[r].hero]}
+  // Keep near-coincident faces visible in their true left/right order. This
+  // changes only the display, never the location of a foot or a switch.
+  function spacedX(x,y,bx,by,r,height,left=17,right=1423,arenaWidth=0){
+    const dy=abs(y-by);
+    if(arenaWidth){
+      const rim=Math.ceil(.65*height)+3;
+      left=max(left,rim);right=min(right,arenaWidth-rim);
+    }
+    const gap=height*(arenaWidth?.71:.66)*min(1,max(0,((arenaWidth?.81:.64)*height-dy)/(.30*height)));
+    const clamp=u=>max(left,min(right,u));
+    if(abs(clamp(x)-clamp(bx))>=gap)return clamp(x);
+    const start=min(right-gap,max(left,(x+bx-gap)/2));
+    return x<bx||x===bx&&r===0?start:start+gap;
+  }
   function get(r){return {...playerLooks[r]}}
   function saved(r){return {...outfits[r]}}
   function list(){return names.slice(0,canUseRobot?6:5)}
@@ -394,5 +412,5 @@
     for(const im of [heads,gear])if(im&&!im.naturalWidth)im.addEventListener?.('load',fn,{once:true});
   }
   window.Wardrobe={draw,thumb,preset,presetNames,labels,load,get,saved,set,reset,name,list,pair,
-    powered,encode,decode,unlock,unlockable,whenReady,slot:()=>selectedSlot,select:r=>selectedSlot=r};
+    powered,encode,decode,unlock,unlockable,whenReady,spacedX,slot:()=>selectedSlot,select:r=>selectedSlot=r};
 })();

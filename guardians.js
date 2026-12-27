@@ -43,6 +43,7 @@
         lastLoss:-900, blocked:0, lift:false, pulse:0
       }))
     };
+    window.Talents?.prepare(s,cfg);
     for (let r=0;r<2;r++) placeStar(s,r);
     return s;
   }
@@ -115,7 +116,7 @@
       const bob=s.chapter===1 ? 18+5*s.phase : 7;
       star.y=(star.high?462:590)+bob*sin(clock*3.1);
     }
-    const reach=assisted?94:58;
+    const reach=window.Talents?.running(s,2)?156:assisted?94:58;
     if (!p.hurt && p.charge<2 && abs(p.x-star.x)<reach && abs(p.y-41-star.y)<reach+2) {
       p.charge++;
       p.pickups++;
@@ -177,6 +178,7 @@
   }
 
   function damage(s,p) {
+    if(p.invuln&&window.Talents?.running(s,0))window.Magic?.scoreOnce(s,'tigerSave');
     if (p.invuln || p.sent || s.firing) return;
     p.invuln=92;
     if (p.shield) {
@@ -218,6 +220,7 @@
       const reflect=s.p.find((p,r)=>s.superRoles[r] && !p.pulse &&
         (a.shape==='swell'?p.y>a.y:abs(p.x-a.x)<100 && (a.kind==='spark'||abs(p.y-37-a.y)<105)));
       if (reflect) {
+        window.Magic?.score(s,'reflections');
         reflect.pulse=24;
         a.done=true;
         continue;
@@ -236,6 +239,7 @@
   function step(s) {
     if (!s.running || s.won) return s;
     s.frames++;
+    window.Talents?.step(s);
     if (s.impact>0 && --s.impact===0) {
       if (s.hp===0) {
         s.won=true;
@@ -437,6 +441,7 @@
       }
     }
     for(const a of s.barrage) danger(c,a,t);
+    window.Talents?.worldFx(c,s,undefined,88);
     s.p.forEach((p,r)=>{
       const col=colors[r], st=s.stars[r];
       if(p.charge<2&&!s.impact){
@@ -460,23 +465,27 @@
     s.p.forEach((p,r)=>{
       const other=s.p[1-r];
       const near=abs(p.x-other.x)<77 && abs(p.y-other.y)<70;
-      const x=p.x+(abs(p.x-other.x)<33 && abs(p.y-other.y)<42 ? (r?21:-21) : 0);
+      const x=window.Wardrobe?.spacedX?.(p.x,p.y,other.x,other.y,r,88,45,1395,1440)??p.x;
       const tagX=max(56,min(1384,x)),tagY=p.y-111-(near&&r?34:0);
       if(p.shield&&!p.sent)ring(c,x,p.y-43,55,4,mint);
       if(s.superRoles[r]){
         ring(c,x,p.y-43,61+sin(t*4)*5,4,mint);
         if(p.pulse)ring(c,x,p.y-43,61+4*(24-p.pulse),2+p.pulse*.24,'#93fbff');
       }
-      c.save();
-      if(p.invuln>0)c.globalAlpha=.58+.32*cos(t*21);
-      hero(r,x,p.y,88,t,abs(p.vx)>1,p.face,'',p.hurt?1:undefined,false);
-      c.restore();
       if(p.hurt)text(c,'哎呀',tagX,tagY,27,red);
       else if(p.sent)text(c,'已发射',tagX,tagY,26,mint);
       else if(s.lead!=null && s.lead!==r && !other.sent && (p.charge===2||p.blocked)) {
         text(c,'等搭档',tagX,tagY,26,cream);
       } else if(p.charge===2)text(c,'发射！',tagX,tagY,30,colors[r]);
       else star(c,x,p.y-103,10,colors[r]);
+    });
+    s.p.forEach((p,r)=>{
+      const other=s.p[1-r];
+      const x=window.Wardrobe?.spacedX?.(p.x,p.y,other.x,other.y,r,88,45,1395,1440)??p.x;
+      c.save();
+      if(p.invuln>0)c.globalAlpha=.58+.32*cos(t*21);
+      hero(r,x,p.y,88,t,abs(p.vx)>1,p.face,'',p.hurt?1:undefined,false);
+      c.restore();
     });
     rect(c,0,0,1440,90,'#201b40ed');
     const first=s.lead!=null&&!s.p[s.lead].sent;

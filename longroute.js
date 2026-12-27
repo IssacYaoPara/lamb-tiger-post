@@ -548,7 +548,12 @@
     if(chapter===2)result.spikes=[{x:331,y:676,w:778,h:25}];
     if(chapter===6&&!result.spikes.length)result.spikes=[moving(720,611,97,252,0,5.71)];
     if(chapter===5 && stage>=2)result.spikes=[moving(720,657,102,314,0,5.25)];
-    const effects=[['bubble','pig'],['tiny','magnet'],['firefly','bubble'],['ice','pig'],['magnet','firefly'],['bubble','tiny']];
+    const effects=part===1
+      ?[['bubble','pig'],['tiny','magnet'],['firefly','bubble'],['ice','pig'],['magnet','firefly'],['bubble','tiny']]
+      :[['honey','crane'],['candy','boots'],['hole','magnet'],['soda','honey'],['boots','crane'],['candy','hole']];
+    // The last hops on these two routes are timed. Put the risky pickup on
+    // the optional return side, with the paper crane before it.
+    if(key==='return'||key==='lift')effects[chapter-1].reverse();
     effects[chapter-1].forEach((type,i)=>{
       const p=platforms[(variant+4*i)%(platforms.length-3)+2];
       result.orbs.push({x:p.x+p.w/2+direction*(i?-51:51),y:p.y-94,r:19,type,

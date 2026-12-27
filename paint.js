@@ -71,6 +71,7 @@
   }
   let simulation=null;
   const cameras=[null,null];
+  let wideCam=null;
   const landings=[-10,-10],previous=[null,null];
   const shake=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1;
   function character(role,x,y,h,t,moving,face,tag,pose,focus,action={}) {
@@ -90,6 +91,7 @@
       t,run:moving,air:launch,vy:v,land:load,pig:magic==='pig',tiny:magic==='tiny'
     });
     if(magic)Magic.overlay(ctx,simulation,role,x,y,h,t);
+    window.Talents?.castFx(ctx,simulation,role,x,y,h);
     const top=y-h*(Wardrobe.get(role).hat?1.25:1);
     if(tag)label(tag,x,top-17,22,colors[role]);
     if(focus&&!magic)symbol(['#####','.###.','..#..'],x,top-8,3,colors[role]);
@@ -158,6 +160,11 @@
       }
       character(i,x,sy-lift,116,t,pos.moving||lift>0,facing[i],
         lift>0?'':(i===role?'我':Wardrobe.name(i)),0,false,{air:lift>0,vy:(k-.5)*1200});
+      const wave=t-(s.heartAt?.[i]??-10);
+      if(wave>=0&&wave<1.35){
+        ctx.save();ctx.globalAlpha=unit((1.35-wave)*2);
+        heart(x+facing[i]*(51+17*wave),sy-lift-134-66*wave+6*cos(7*wave),5,colors[1-i]);ctx.restore();
+      }
     }
     const q=unit((t-s.bump)/.29);
     if(q>0&&q<1){
@@ -229,35 +236,66 @@
     cfg.checkpoints.forEach((p,i)=>Terrain.item(ctx,'flag',p.x,p.y,t,{active:p.role==null?sim.checkpoint>=i:sim.p[p.role].checkpoint>=i}));
     Physics.letters(sim,cfg).forEach((p,i)=>{
       if(sim.collected[i])return;
-      const hero=sim.p[p.role],attract=sim.superRoles?.[p.role]||Magic.active(sim,p.role)==='magnet';
-      const distance=Math.hypot(p.x-hero.x,p.y-(hero.y-26));
-      const amount=attract?unit(1-distance/(sim.superRoles?.[p.role]?430:212))*.5:0;
-      Terrain.item(ctx,'letter',p.x+(hero.x-p.x)*amount,p.y+(hero.y-26-p.y)*amount,t,p);
+      if(p.arc)Magic.trail(ctx,p.tail,undefined,p.role?'#ffb1df':'#ffdc92');
+      if(sim.frames<(sim.retake?.[i]||0))ctx.globalAlpha=.51;
+      Terrain.item(ctx,'letter',p.x,p.y,t,p);ctx.globalAlpha=1;
     });
     for(const orb of Physics.orbs(sim,cfg)){
-      let x=orb.x,y=orb.y;
-      const good=Magic.definitions[orb.type].good;
-      sim.p.forEach((p,r)=>{
-        if(!sim.superRoles?.[r]||good)return;
-        const dx=x-p.x,dy=y-p.y+25,d=Math.hypot(dx,dy);
-        if(d<145){
-          const length=(145-d)/(d||1);
-          x+=dx*length;y+=(dy||-1)*length;
-        }
-      });
-      Magic.icon(ctx,orb.type,x,y,2.35*orb.r,t);
+      Magic.icon(ctx,orb.type,orb.x,orb.y,2.35*orb.r,t);
     }
     for(const r of Physics.hazards(sim,cfg))Terrain.item(ctx,'spikes',r.x,r.y,t,{...r,train:!!r.move&&index===6});
     if(index===6&&cfg.stage===0){
       label('国贸',90,531,26,colors[0]);label('玺萌',1350,531,26,colors[1]);
     }
     ocean(sim,cfg,t);
-    const overlap=Math.abs(sim.p[0].x-sim.p[1].x)<26&&Math.abs(sim.p[0].y-sim.p[1].y)<18;
-    sim.p.forEach((p,i)=>courier(overlap?{...p,x:p.x+(i?14:-14)}:p,i,t,role===null?null:i===role,narrow));
+    window.Talents?.worldFx(ctx,sim,undefined,narrow?79:71);
+    sim.p.forEach((p,i)=>{
+      const buddy=sim.p[1-i];
+      const x=Wardrobe.spacedX(p.x,p.y,buddy.x,buddy.y,i,narrow?79:71);
+      courier(x===p.x?p:{...p,x},i,t,role===null?null:i===role,narrow);
+    });
     if(sim.won)heart(gate.x+gate.w/2,gate.y-46,6,'#ff7ba6');
     particles(t);
   }
-  function platformGame(s,t,w,h,role){
+  function wideView(sim,cfg,t,w,h,role,viewport){
+    const {floor,edge,top}=viewport;
+    const actors=role===null?sim.p:[sim.p[role]];
+    const highest=Math.min(...actors.map(p=>p.y)),lowest=Math.max(...actors.map(p=>p.y));
+    const safeTop=top;
+    const ymax=Math.min(715,Math.max(0,lowest));
+    const ymaxScreen=floor-14;
+    const margin=Math.max(0,60-Math.min(...actors.map(p=>Math.min(p.x,1440-p.x))));
+    const widthFit=(w-2*edge)/(1440+2*margin);
+    const ideal=Math.min(widthFit,(ymaxScreen-safeTop)/Math.max(435,ymax-highest+138));
+    if(!wideCam||wideCam.h!==h||wideCam.w!==w||wideCam.falls!==sim.deaths){
+      wideCam={w,h,falls:sim.deaths,scale:ideal,top:ymaxScreen-668*ideal,t};
+    }
+    const cam=wideCam;
+    const dt=Math.max(.001,Math.min(.1,t-cam.t));
+    cam.t=t;
+    cam.scale=Math.min(ideal*1.04,cam.scale+(ideal-cam.scale)*(1-Math.exp(-12*dt)));
+    const z=cam.scale;
+    // Leave the view still over a normal jump. Track a climber only when
+    // the top of a tall layout would go outside the usable screen.
+    const above=safeTop+110*z-highest*z;
+    const below=ymaxScreen-(ymax+6)*z;
+    const base=Math.min(ymaxScreen-669*z,Math.max(-14,safeTop-25));
+    const target=Math.min(below,Math.max(above,base));
+    const offset=cam.top+(target-cam.top)*(1-Math.exp(-12*dt));
+    cam.top=Math.min(below,Math.max(above-7*z,offset));
+    const startX=(w-1440*z)/2;
+    ctx.save();ctx.translate(startX,cam.top);ctx.scale(z,z);quake(t);
+    levelView(sim,t,cfg,cfg.chapter,role,false);
+    ctx.restore();
+    if(role!==null){
+      const friend=sim.p[1-role],y=friend.y*z+cam.top;
+      if(y<26||y>floor+6){
+        const x=Math.min(w-edge-42,Math.max(edge+42,startX+friend.x*z));
+        symbol(y<26?['..#..','.###.','#####']:['#####','.###.','..#..'],x,y<26?top+19:floor-13,5,colors[1-role]);
+      }
+    }
+  }
+  function platformGame(s,t,w,h,role,viewport){
     const sim=s.sim.state,cfg=s.sim.cfg||Worlds[s.index];
     simulation=sim;
     const narrow=w/h<1.25,split=narrow&&role===null;
@@ -268,21 +306,33 @@
       });
     }
     const variation=(cfg.stage+2*(s.part||0))%6;
+    if(viewport&&!cfg.battle&&!cfg.trial){
+      landscape(Decor.bg(cfg.chapter,variation),w,h,true);
+      wideView(sim,cfg,t,w,h,role,viewport);
+      return;
+    }
     if(cfg.trial||cfg.battle){
       landscape(Decor.bg(cfg.chapter,variation),w,h,true);
       ctx.save();
-      if(narrow&&window.PocketRelay){
-        if(cfg.battle)PocketRelay.guardian(ctx,sim,cfg,character,h,role);
-        else PocketRelay.draw(ctx,sim,cfg,character,h,role);
+      if(viewport&&window.WideRelay){
+        WideRelay.draw(ctx,sim,cfg,character,w,h,role,viewport);
         ctx.restore();
         return;
       }
-      const scale=Math.min(w/1440,h/720);
-      ctx.translate((w-1440*scale)/2,(h-720*scale)/2);
+      if(narrow&&window.PocketRelay){
+        if(cfg.battle)PocketRelay.guardian(ctx,sim,cfg,character,h,role);
+        else {PocketRelay.draw(ctx,sim,cfg,character,h,role);window.RelaySkills?.draw?.(ctx,sim,cfg,w,h)}
+        ctx.restore();
+        return;
+      }
+      const roomH=viewport?viewport.floor:h;
+      const wear=viewport?viewport.edge+48*viewport.ratio:0;
+      const scale=Math.min((w-2*wear)/1440,roomH/720);
+      ctx.translate((w-1440*scale)/2,(roomH-720*scale)/2);
       ctx.scale(scale,scale);
       Decor.draw(ctx,cfg,sim,t);
       if(cfg.battle)Guardians.draw(ctx,sim,cfg,character);
-      else Express.draw(ctx,sim,cfg,character);
+      else {Express.draw(ctx,sim,cfg,character);window.RelaySkills?.draw?.(ctx,sim,cfg,1440,720)}
       ctx.restore();
       return;
     }
@@ -292,18 +342,24 @@
       ctx.save();ctx.translate(0,i*vh);
       ctx.beginPath();ctx.rect(0,0,w,vh);ctx.clip();
       landscape(Decor.bg(cfg.chapter,variation),w,vh,true);
-      const scale=narrow?Math.min(vh/455,w/(split?825:765)):Math.min(w/1440,vh/738);
-      const watch=sim.p[role??i],wide=1440*scale;
-      const scroll=wide>w?Math.max(w-wide,Math.min(0,w/2-watch.x*scale)):(w-wide)/2;
+      const watch=sim.p[role??i];
+      const highest=Math.min(...sim.p.map(p=>p.y));
+      const roomAbove=Math.max(0,117-highest);
+      const edge=Math.max(0,60-Math.min(...sim.p.map(p=>Math.min(p.x,1440-p.x))));
+      const scale=narrow?Math.min(vh/455,w/(split?825:765)):Math.min(w/(1440+edge*2),vh/Math.max(738,720+roomAbove));
+      const wide=1440*scale;
+      const scroll=wide>w?Math.max(w-wide-48*scale,Math.min(48*scale,w/2-watch.x*scale)):(w-wide)/2;
       let top=(vh-720*scale)*.46;
-      if(narrow&&top<0){
+      if(!narrow)top=Math.max(top,roomAbove*scale);
+      if(narrow){
         // Leave the background still for small jumps, then track vertically
         // when a climber approaches the edge of their half of the screen.
         const py=watch.y*scale,minY=vh-720*scale;
-        const clamp=y=>Math.max(minY,Math.min(0,y));
+        const headroom=(split?69:0)+121*scale;
+        const clamp=y=>Math.max(Math.min(0,minY),headroom-py,Math.min(Math.max(0,minY*.46),y));
         const camera=cameras[i];
         if(!camera||camera.vh!==vh||camera.deaths!==watch.deaths){
-          top=clamp(vh*.74-py);
+          top=clamp(minY>0?minY*.46:vh*.74-py);
         }else{
           const old=camera.top,now=old+py;
           const target=clamp(old+(now<vh*.42?vh*.42-now:now>vh*.76?vh*.76-now:0));
@@ -345,16 +401,33 @@
     const rect=canvas.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
     const narrow=rect.width/rect.height<1.25;
-    const w=board?(narrow?900:1440):960,h=board?Math.max(360,Math.round(w*rect.height/rect.width)):540;
+    const wide=!!window.Handheld?.wide();
+    const w=board?(narrow&&!wide?900:1440):960,h=board||wide?Math.max(300,Math.round(w*rect.height/rect.width)):540;
+    const viewport=wide?Handheld.metrics(rect,w,h):null;
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.imageSmoothingEnabled=false;
     ctx.save();
     fill(0,0,w,h,'#211c48');
-    if(state.mode==='dev')Studio.draw(ctx,t,state.clicks);
-    else if(state.mode==='hub'){simulation=null;plaza(state,t,w,h,role)}
-    else if(board)platformGame(state,t,w,h,role);
+    if(state.mode==='dev'){
+      if(viewport){
+        landscape('dev-room',w,h,true);
+        const fit=Math.min(w/960,h/540);
+        ctx.translate((w-960*fit)/2,(h-540*fit)/2);ctx.scale(fit,fit);
+      }
+      Studio.draw(ctx,t,state.clicks);
+    }
+    else if(state.mode==='hub'){
+      simulation=null;
+      if(viewport){
+        const boxH=540,feet=Math.min(h*.72,viewport.floor-12);
+        if(h>boxH)fill(0,0,w,h,'#141333');
+        ctx.translate(0,Math.max(h-boxH,feet-boxH*.73));
+        plaza(state,t,w,boxH,role);
+      }else plaza(state,t,w,h,role);
+    }
+    else if(board)platformGame(state,t,w,h,role,viewport);
     ctx.restore();
   }
-  function reset(){effects=[];tracks=[null,null];facing=[1,-1];previous.fill(null);landings.fill(-10);cameras.fill(null);simulation=null}
+  function reset(){effects=[];tracks=[null,null];facing=[1,-1];previous.fill(null);landings.fill(-10);cameras.fill(null);simulation=null;wideCam=null}
   window.Paint={draw,reset,travel,burst};
 })();

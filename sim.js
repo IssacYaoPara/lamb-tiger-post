@@ -13,6 +13,7 @@
   const newKeys = () => ({ dx: 0, jump: false, special: false, until: 0 });
 
   function edge(state, keys, role, dx, dy, frame = state.frames) {
+    if (dy === 4) { window.Talents?.use(state,role); return; }
     const held = keys[role];
     held.dx = dx;
     if (dy === 1 || dy === -1) held.jump = dy === 1;
@@ -55,6 +56,7 @@
       this.online = online;
       this.role = role;
       this.paused = false;
+      this.frozen = false;
       this.lastTime = null;
       this.lastAt = Number.isSafeInteger(startEventAt) ? startEventAt : null;
       this.elapsedMs = 0;
@@ -72,6 +74,51 @@
       return this.confirmed.won;
     }
 
+    // The active room is reconstructed from ordered events by the transport.
+    // A couch game has no peer, so retain its full current playfield instead.
+    saveFrame() {
+      if (this.online) return null;
+      return { state: this.confirmed, keys: this.keys };
+    }
+
+    restoreFrame(snapshot) {
+      const s=snapshot?.state;
+      if (this.online || !s || !Array.isArray(s.p) || s.p.length!==2 ||
+          !s.p.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)) ||
+          !Number.isSafeInteger(s.frames) || s.frames<0 ||
+          !!s.trial!==!!this.cfg.trial || !!s.battle!==!!this.cfg.battle ||
+          (s.trial && s.mode!==this.cfg.mode) ||
+          (!s.trial&&!s.battle&&s.collected?.length!==this.cfg.letters.length)) return false;
+      const normal=copy(s);
+      // A previously installed edition may have saved the frame before
+      // animal powers, lane stamps or timers were introduced.
+      if(!normal.trial&&this.cfg.avatars&&(!Array.isArray(normal.talents)||!Array.isArray(normal.pilots))){
+        normal.superRoles=this.cfg.superRoles?.slice()||[false,false];
+        window.Talents?.prepare(normal,this.cfg);
+      }
+      if(normal.trial&&!normal.tookOff)normal.tookOff=normal.p.map((p,i)=>!!p.y||!!normal.sealed[i]||!!normal.score[i]);
+      this.state=this.forecast=this.confirmed=normal;
+      this.keys=this.predictedKeys=[newKeys(),newKeys()];
+      for(const r of [0,1])Object.assign(this.keys[r],snapshot.keys?.[r]||{});
+      clearHolds(this.confirmed,this.keys);
+      this.cursor=s.frames;
+      this.lastTime=null;
+      return true;
+    }
+
+    suspend() {
+      this.lastTime=null;
+      this.pending.length=0;
+      if (this.online) {
+        this.cursor=this.elapsedMs*HZ/1000;
+        this.forecast=copy(this.confirmed);
+        this.predictedKeys=copy(this.keys);
+        this.correction.length=0;
+      }
+      clearHolds(this.forecast,this.predictedKeys);
+      this.renderState();
+    }
+
     control(role, dx, dy = 0) {
       if (this.online || this.paused || this.won) return;
       edge(this.confirmed, this.keys, role, dx, dy);
@@ -85,7 +132,7 @@
     // Call before sending. The returned function cancels a refused send;
     // the host may already have received an echo by the time send returns.
     predict(role, dx, dy = 0) {
-      if (!this.online || this.won || (this.role !== null && this.role !== role)) return () => {};
+      if (!this.online || this.won || this.frozen || (this.role !== null && this.role !== role)) return () => {};
       const command = { role, dx, dy, frame: this.forecast.frames };
       this.pending.push(command);
       edge(this.forecast, this.predictedKeys, role, dx, dy);
@@ -99,7 +146,17 @@
     }
 
     event(event) {
-      if (!this.online || this.won || !Number.isSafeInteger(event.at)) return;
+      if (!this.online || !Number.isSafeInteger(event.at)) return;
+      if (event.kind==='freeze'||event.kind==='thaw') {
+        // These events do not advance the game clock. This is also true
+        // while replaying history after a tab is killed by the OS.
+        this.frozen=event.kind==='freeze';
+        this.lastAt=Math.max(this.lastAt??event.at,event.at);
+        clearHolds(this.confirmed,this.keys);
+        this.suspend();
+        return;
+      }
+      if (this.won||this.frozen) return;
       if (this.lastAt === null) this.lastAt = event.at;
       // All peers use the same elapsed integer milliseconds. Quantize the
       // accumulated time only, preserving partial frames across input edges.
@@ -109,8 +166,8 @@
       const boundary = this.elapsedMs * HZ / 1000;
       runTo(this.confirmed, this.cfg, boundary, this.keys);
       this.pending = this.pending.filter(p => p.frame + LEASE_FRAMES > this.confirmed.frames);
-      if (event.kind === 'control') {
-        const { role, dx, dy = 0 } = event;
+      if (event.kind === 'control'||event.kind==='ping'&&this.confirmed.talents) {
+        const {role}=event,dx=event.dx||0,dy=event.kind==='ping'?4:(event.dy||0);
         // Equal timestamps still have distinct, ordered press/release edges.
         edge(this.confirmed, this.keys, role, dx, dy);
         const ack = this.pending.findIndex(p => p.role === role && p.dx === dx && p.dy === dy);
@@ -170,10 +227,10 @@
       const dt = Math.min(0.25, elapsed);
       this.lastTime = nowSeconds;
       if (this.won) return this.state;
-      if (this.paused || elapsed >= LEASE_FRAMES / HZ) {
+      if (this.paused || this.frozen || elapsed >= LEASE_FRAMES / HZ) {
         clearHolds(this.forecast, this.predictedKeys);
         this.pending.length = 0;
-        if (this.paused) return this.state;
+        if (this.paused || this.frozen) return this.state;
       }
       this.cursor += dt * HZ;
       if (this.online) {

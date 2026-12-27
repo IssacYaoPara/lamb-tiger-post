@@ -8,9 +8,9 @@
     if(current){cancelAnimationFrame(current.animation);current.container.onclick=null}
     current=null;
   }
-  function open({container,ownRole=null,changed,close}){
+  function open({container,ownRole=null,changed,close,starting=null}){
     stop();
-    const draft=[w.saved(0),w.saved(1)];
+    const draft=starting?starting.map(look=>({...look})):[w.saved(0),w.saved(1)];
     let slot=ownRole??w.slot(),tab='hero',demoAt=-10,cheer=false;
     const session={container};
     current=session;
@@ -98,6 +98,7 @@
           demoAt=performance.now()/1000;cheer=true;render();break;
         case 'clear':draft[slot]=w.preset(0,draft[slot].hero);render();break;
         case 'done':
+          if(starting){stop();changed(draft);return}
           for(const r of ownRole===null?[0,1]:[ownRole]){
             w.set(r,draft[r],true);Stamps.gear(draft[r]);
           }

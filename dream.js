@@ -7,11 +7,11 @@
   const hue=[gold,pink];
   const modes=[
     {name:'星海同航',tip:'金队管左右，粉队管升降。一起把飞船开进星环。',
-      lesson:'两个人开同一艘飞船。金队左右移动，粉队按左上升、按右下降。对准星环停稳，跳跃能开启护盾。'},
+      lesson:'金队负责左右，粉队按升、降控制高度，键盘用 ← 升、→ 降。两人对准星环停稳，按开盾能挡住雷云。'},
     {name:'极光折射',tip:'左右转动棱镜，让两束光穿过各自的星标。',
       lesson:'金队转左边的棱镜，粉队转右边的。把光点对准自己的星标后松手，两束光一起照亮花朵。'},
-    {name:'空中接驳',tip:'持信人按跳跃发信，搭档左右移动到亮圈里接住。',
-      lesson:'金队先按跳跃发信。粉队站在落点接信，再按跳跃回寄。失手后由原来的持信人重发。'}
+    {name:'空中接驳',tip:'持信人按发信，搭档左右移动到亮圈里接住。',
+      lesson:'金队先按「发信」。粉队站在落点接信，再按「发信」回寄。失手后由原来的持信人重发。'}
   ];
   const clamp=(n,a,b)=>max(a,min(b,n));
   const name=r=>window.Wardrobe?.name?.(r)||(r?'小羊':'小老虎');
@@ -64,7 +64,7 @@
   function input(s,r,dx,dy=0) {
     if(!s.p[r])return;
     if(dx===0||dx===-1||dx===1)s.p[r].dx=dx;
-    if (dy!==1 && dy!==2)return;
+    if (dy!==1)return;
     if (s.mode===0 && !s.cooldown) {
       s.shield=72;
       s.cooldown=165;
@@ -92,7 +92,8 @@
     const limits=[[99,1341],[196,605]];
     for(const r of [0,1]) {
       const axis=r?'y':'x';
-      const vel=r===0?speed:speed*.67;
+      const boost=window.RelaySkills?.active(s,r)?(abs(t[axis]-p[axis])<94 ? .72 : 1.65):1;
+      const vel=(r===0?speed:speed*.67)*boost;
       const delta=s.superRoles[r]?clamp(t[axis]-p[axis],-vel,vel):s.p[r].dx*vel;
       const old=p[axis];
       p[axis]=clamp(old+delta*(s.stun ? .45 : 1),...limits[r]);
@@ -105,11 +106,12 @@
     s.aligned=inside&&s.p.every(p=>p.moved)?s.aligned+1:0;
     if(s.aligned>=11)award(s);
   }
-  function tolerance(s) {
-    return .24-.1*s.d+(assist(s) ? .14 : 0);
+  function tolerance(s,r) {
+    const extra=window.RelaySkills?.active(s,r) ? .32 : 0;
+    return .24-.1*s.d+(assist(s) ? .14 : 0)+extra;
   }
   function lit(s,p) {
-    return p.moved && abs(p.angle-p.goal)<=tolerance(s);
+    return p.moved && abs(p.angle-p.goal)<=tolerance(s,p===s.p[0]?0:1);
   }
   function refract(s) {
     if(s.wait) {
@@ -129,6 +131,14 @@
     else s.aligned=max(0,s.aligned-3);
     if(s.aligned>=42)award(s);
   }
+  const slowRate=.45;
+  function deliveryETA(s) {
+    if(!s.pack)return 0;
+    const gap=s.pack.span-s.pack.age;
+    const until=Math.max(s.abilities?.[0].until||0,s.abilities?.[1].until||0);
+    const slowed=Math.min(gap/slowRate,Math.max(0,until-s.frames-1));
+    return (gap+(1-slowRate)*slowed)/60;
+  }
   function deliver(s) {
     if(s.wait) {s.wait--;return;}
     if(!s.pack && s.superRoles[s.owner])launch(s);
@@ -140,7 +150,10 @@
       if(x!==p.x)p.moved=true;
     }
     const b=s.pack;
-    if(!b||++b.age<b.span)return;
+    if(!b)return;
+    b.age=Math.min(b.span,b.age+(window.RelaySkills?.shared(s) ? slowRate : 1));
+    if(b.age<b.span)return;
+    window.RelaySkills?.endShared(s);
     const other=1-s.owner;
     const receiver=s.p[other];
     s.good=receiver.moved && abs(receiver.x-b.to)<catchRadius(s);
@@ -270,8 +283,8 @@
     if(s.flash&&s.good)sparkle(c,x,y,s.flash);
     chip(c,208,649,1024,61,'#1e193fdf');
     sign(c,406,680,'金队  ·  左右移动',29,gold);
-    sign(c,718,680,s.shield?'护盾中':s.cooldown?'充能中':'跳跃开盾',26,mint);
-    sign(c,1029,680,'粉队  ·  左升右降',29,pink);
+    sign(c,718,680,s.shield?'护盾中':s.cooldown?'充能中':'按开盾',26,mint);
+    sign(c,1029,680,'粉队  ·  ← 升  → 降',29,pink);
     if(s.cooldown)bar(c,718,699,1-s.cooldown/165,mint);
   }
 
@@ -285,8 +298,9 @@
       const lens={x:r?1082:358,y:582};
       const aim=lensPoint(r,p.goal),tip=lensPoint(r,p.angle);
       for(let j=0;j<=44;j++){
-        const dot=lensPoint(r,-1.08+j*2.16/44);
-        box(c,dot.x,dot.y,4,j%4?4:9,'#ffffff85');
+        const angle=-1.08+j*2.16/44,dot=lensPoint(r,angle);
+        const match=abs(angle-p.goal)<=tolerance(s,r);
+        box(c,dot.x,dot.y,match?8:4,j%4?4:9,match?col:'#ffffff85');
       }
       c.setLineDash([8,11]);line(c,aim,flower,3,'#eadcff88');c.setLineDash([]);
       if(litNow) {
@@ -357,7 +371,7 @@
     } else {
       const col=hue[s.owner];
       chip(c,406,353,628,96,ink+'dc');
-      sign(c,720,400,s.wait?(s.good?'接住啦！':'再寄一次！'):name(s.owner)+'，按跳跃发信',40,s.wait?paper:col);
+      sign(c,720,400,s.wait?(s.good?'接住啦！':'再寄一次！'):name(s.owner)+'，按发信',40,s.wait?paper:col);
       sign(c,720,682,'接住信后，两人交换任务。',27,gold);
     }
     if(s.flash&&s.good)sparkle(c,s.p[s.owner].x,tracks[s.owner]-57,s.flash);
@@ -372,5 +386,5 @@
     else viewPost(c,s,t);
     c.restore();
   }
-  window.Dream={modes,create,input,step,draw,cloudY,lit,tolerance,catchRadius};
+  window.Dream={modes,create,input,step,draw,cloudY,lit,tolerance,catchRadius,deliveryETA};
 })();

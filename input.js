@@ -5,7 +5,8 @@
   const keys = {
     KeyA:[0,0],KeyD:[0,1],KeyW:[0,2],KeyS:[0,3],
     ArrowLeft:[1,0],ArrowRight:[1,1],ArrowUp:[1,2],ArrowDown:[1,3],
-    Space:[0,2],KeyJ:[0,3],Enter:[1,2],KeyL:[1,3]
+    Space:[0,2],KeyJ:[0,3],Enter:[1,2],KeyL:[1,3],
+    KeyF:[0,4],Slash:[1,4],Numpad0:[1,4]
   };
   function mount({buttons,canvas,press,release,stop,enabled,player,canvasPress,escape,enter}) {
     const contacts=new Map();

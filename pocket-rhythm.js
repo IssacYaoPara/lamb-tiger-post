@@ -173,7 +173,7 @@
     comet(c,xOf(spot.x),yOf(spot.y),7,t%1<.5?gold:milk,t);
     if(s.flash)burst(c,xOf(s.flash.x),yOf(s.flash.y),(s.frames-s.flash.at)/28,s.flash.good);
     const msgX=xOf(spot.x)>450?213:687;
-    text(c,msgX,(top+bottom)/2,'跳跃可加宽球拍',29,'#e3d4f5',307);
+    text(c,msgX,(top+bottom)/2,'按加宽延长球拍',29,'#e3d4f5',307);
   }
 
   function hammer(c,x,y,dir,k,lift) {
@@ -232,7 +232,7 @@
       const k=elapsed>=0&&elapsed<1?sin(PI*Math.sqrt(elapsed)):0;
       const x=r?731:169;
       const flagY=(floorY-heroH*1.13+nextY+35)/2;
-      const msg=active?'按跳跃':s.hit&bit?'好！':'等一拍';
+      const msg=active?'按捶打':s.hit&bit?'好！':'等一拍';
       const tone=active?team[r]:(s.hit&bit?mint:'#d1b8dd');
       plaque(c,x-85,flagY-34,170,68,tone,active?'#39254e':'#261e45');
       text(c,x,flagY,msg,35,tone);
@@ -242,7 +242,7 @@
       if(elapsed>0&&elapsed<1&&!p.good)text(c,x,floorY-20,'等提示',31,rose);
     }
     burst(c,450,impactY-38,q);
-    text(c,450,(h+floorY+34)/2,'单心轮流，双心一起按跳跃',32,milk);
+    text(c,450,(h+floorY+34)/2,'单心轮流，双心一起按捶打',32,milk);
   }
 
   function rhythm(c,s,hero,h,role) {
@@ -251,7 +251,7 @@
     const phase=((elapsed%block.step+block.step)%block.step)/block.step;
     const echo=s.mode===2, tune=s.mode===0;
     const listening=echo&&elapsed<(s.length+.05)*block.step;
-    const title=elapsed<0&&s.turn===0?'准备':echo?(listening?'听示范':'轮到你'):(tune?'星星碰线时，点跳跃':'左右换轨，让圆盘接住星星');
+    const title=elapsed<0&&s.turn===0?'准备':echo?(listening?'听示范':'轮到你'):(tune?'星星碰线时，点跟拍':'左右换轨，让圆盘接住星星');
     const extra=clamp((h-750)/750,0,1);
     const header=178+extra*55;
     const fieldTop=header+88+extra*40+(echo?62:0);
@@ -261,7 +261,7 @@
     const forecast=302/(s.d<.17?3.05:3.35+1.05*s.d);
     const velocity=(lineY-fieldTop)/forecast;
     const scale=1-phase;
-    const label=tune?['','跳跃','']:['左',echo?'跳':'中','右'];
+    const label=tune?['','跟拍','']:['左',echo?'中灯':'中','右'];
     text(c,450,(90+header)/2,title,38+5*extra,listening?mint:milk,790);
     for(let r=0;r<2;r++) {
       const p=s.players[r],col=team[r],xx=r?667:233;
@@ -284,9 +284,9 @@
           const note=preview[i];
           const x=xx+(i-(preview.length-1)/2)*69;
           const active=elapsed>=note.at&&elapsed<note.at+block.step;
-          const known=active||s.d<.17&&elapsed>=note.at;
+          const known=active||s.d<.17&&elapsed>=note.at||window.RelaySkills?.active(s,r);
           cut(c,x-29,fieldTop-58,58,50,active?'#407475':'#40345f');
-          text(c,x,fieldTop-33,known?label[note.lane]:'·',32,active?mint:milk);
+          text(c,x,fieldTop-33,known?['左','中','右'][note.lane]:'·',32,active?mint:milk);
         }
       }
       for(let k=left;k<=right;k++) {
@@ -307,7 +307,18 @@
       const lineWidth=tune?315:384;
       box(c,xx-lineWidth/2,lineY-26,lineWidth,52,'#fff2e733');
       box(c,xx-lineWidth/2,lineY-3,lineWidth,6+7*scale*scale,col);
+      const powered=window.RelaySkills?.active(s,r);
+      if(tune&&powered){
+        const top=lineY-velocity*Rhythm.windowSize(s,r);
+        box(c,xx-laneW/2,top,laneW,fieldFoot-top,mint+'44');
+        box(c,xx-laneW/2,top,laneW,6,mint);
+      }
       if(s.mode===1){
+        if(powered)for(const i of [p.lane-1,p.lane+1]){
+          if(i<0||i>2)continue;
+          c.beginPath();c.ellipse(laneX(i),lineY,49,16,0,0,PI*2);
+          c.strokeStyle=mint;c.lineWidth=5;c.stroke();
+        }
         const x=laneX(p.display);
         c.beginPath();c.ellipse(x,lineY,53,17,0,0,PI*2);c.fillStyle=mint;c.fill();
         c.lineWidth=5;c.strokeStyle=ink;c.stroke();

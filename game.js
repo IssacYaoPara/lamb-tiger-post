@@ -30,8 +30,16 @@
   let lastTick=0,lastPulse=0,lastPaint='',displayState='',chapterHint=0,lookSent=false,seen=[false,false];
   let rewardTimer,committed=[0,1];
   const holds=new Map();
+  let draft=null,resuming=null,returnTimer=null,retries=0,away=!!document.hidden;
+  let lastSave=-5,wireFrozen=false,pauseSince=null,boardReady=false,restorePending=false,wasTogether=false;
+  const paused=()=>away||document.hidden||wireFrozen||!!room&&room.both&&!room.online;
+  const locked=()=>!!resuming||!$('rejoin').hidden;
+  const refreshAccess=()=>{
+    $('home').inert=screen.inert=!!film||!!modal||locked();
+    $('film').inert=$('veil').inert=locked();
+  };
   const screen=$('play'),box=$('modal');
-  const active=()=>state&&!modal&&!film&&(!room||room.online&&seen.every(Boolean))&&!document.hidden;
+  const active=()=>state&&!paused()&&!locked()&&!modal&&!film&&(!room||room.online&&seen.every(Boolean))&&!document.hidden;
   const changing=()=>room&&committed[role]!==Wardrobe.encode(Wardrobe.saved(role));
   const say=(id,str)=>{if($(id).textContent!==str)$(id).textContent=str};
   function notify(s,ms=2300){
@@ -53,7 +61,7 @@
   });
 
   function show(name,content='',wide=false,close=true){
-    stopAll();Locker.stop();modal=name;
+    stopAll();Locker.stop();Choose.stop();modal=name;
     $('home').inert=true;screen.inert=true;
     box.className=wide?'wide':'';
     box.innerHTML=(close?'<button class="close" data-do="close" aria-label="关闭">×</button>':'')+content;
@@ -64,8 +72,8 @@
     }
   }
   function hide(){
-    modal='';Locker.stop();$('veil').hidden=true;box.replaceChildren();
-    $('home').inert=!!film;screen.inert=!!film;
+    modal='';Locker.stop();Choose.stop();$('veil').hidden=true;box.replaceChildren();
+    refreshAccess();
     if(state?.sim&&!room)state.sim.paused=false;
   }
   const button=(act,title,style='primary')=>'<button class="pixel '+style+'" data-do="'+act+'">'+title+'</button>';
@@ -75,18 +83,30 @@
       Wardrobe.thumb(canvas,Wardrobe.get(Number(canvas.dataset.look)),'hero',.9);
     }
   }
-  function createDialog(){
-    show('create','<h2>选择你的队伍</h2><div class="chars">'+[0,1].map(i=>
-      '<button data-do="select'+i+'" aria-pressed="'+(selection===i)+'">'+head(i)+Wardrobe.name(i)+
-      '<small>'+team(i)+' · '+(i?'飘浮':'冲刺')+'</small></button>').join('')+
-      '</div><p class="minor">搭档加入另一队后，你们都能在邮局换装。</p><div class="msg" role="alert"></div><div class="stack">'+button('open','创建双人房间')+'</div>');
-    portraits();Wardrobe.whenReady(portraits);
+  function pick(mode,code=''){
+    if(mode)draft={mode,code,slot:mode==='join'?1:mode==='create'?selection:0,looks:[Wardrobe.saved(0),Wardrobe.saved(1)]};
+    if(!draft)return;
+    show('choose','',false,false);box.classList.add('choosePanel');
+    Choose.open({container:box,mode:draft.mode,draft,
+      close:()=>action('close'),guide:()=>{if(!opening)guide(true)},closet:()=>{if(!opening)closet(true)},go:submit});
   }
-  function joinDialog(code=''){
-    show('join','<h2>加入房间</h2><p>输入搭档发来的 7 位房间码</p><input aria-label="房间码" id="codeInput" class="input" maxlength="7" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="7 位数字"><div class="msg" role="alert"></div><div class="stack">'+button('enter','一起出发')+'</div>');
-    $('codeInput').value=code;
-    $('codeInput').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,7)});
-    $('codeInput').focus();
+  function adopt(r,look){
+    Wardrobe.set(r,look,true);
+    Stamps.gear(look);
+  }
+  function submit(){
+    if(!draft||opening)return;
+    if(draft.mode==='local'){
+      draft.looks.forEach((look,i)=>adopt(i,look));
+      draft=null;role=null;room=null;enterGame();return;
+    }
+    if(draft.mode==='create')selection=draft.slot;
+    online(draft.mode);
+  }
+  function busyPicker(on){
+    if(modal!=='choose')return;
+    box.querySelectorAll('button[data-choose]').forEach(b=>{if(b.dataset.choose!=='close')b.disabled=on});
+    if($('codeInput'))$('codeInput').disabled=on;
   }
   function invite(){
     const file=location.protocol==='file:';
@@ -116,14 +136,25 @@
   }
   function status(s){
     if(!room)return;
-    const previous=room;
+    const prev=room;
     room=s;
-    if(s.connection==='gone'){goHome(false);notify(s.error||'对方已离开房间。');return}
-    if(s.both&&!previous.both){hide();notify('搭档来啦！你在'+team(role));fx('bell')}
+    if(s.connection==='gone'){
+      if(s.reason==='gone'||s.reason==='invalid'||s.reason==='full'){
+        goHome(false);notify(s.error||'搭档已关闭这个房间。');return;
+      }
+      restoreConnection(prev.code);return;
+    }
+    if(s.both&&!prev.both&&modal==='wait')hide();
     updateRoom();
-    if(!s.online&&previous.online)stopAll(false);
-    if(s.connection==='reconnecting')notify('网络有点慢，正在恢复房间…');
-    if(s.both&&previous.online&&!s.online&&s.connection==='connected')notify('搭档暂时离线，进度会保留。');
+    if(!s.online&&prev.online)stopAll(false);
+    updateWait();
+    if(s.online&&!prev.online&&s.both){
+      state?.sim?.suspend();
+      notify(wasTogether?'搭档回来啦 · 继续出发':'搭档来啦！你在'+team(role),1250);
+      fx(wasTogether?'heart':'bell');wasTogether=true;
+    }
+    if(s.online&&state?.mode==='hub'&&!seen[role])lookSent=false;
+    bookmark(true);
   }
   function syncLook(){
     if(!room?.online||!room.both||lookSent||state?.mode!=='hub')return;
@@ -134,80 +165,272 @@
   }
   async function online(method){
     if(opening)return;
-    const code=$('codeInput')?.value.trim();
-    const msg=$('modal').querySelector('.msg');
-    if(method==='join'&&!/^[1-9][0-9]{6}$/.test(code)){msg.textContent='请检查 7 位数字房间码';return}
-    opening=true;const attempt=++netAttempt;
+    const code=$('codeInput')?.value?.trim()||draft?.code||'';
+    const msg=box.querySelector('.msg');
+    if(method==='join'&&!/^[1-9][0-9]{6}$/.test(code)){if(msg)msg.textContent='请检查 7 位数字房间码';return}
+    opening=true;GameInstall.playingRoom(true);const attempt=++netAttempt;
+    if(method!=='resume')busyPicker(true);
     if(msg)msg.textContent='正在连接房间…';
     const handlers={onStatus:s=>{if(attempt===netAttempt)status(s)},onEvent:e=>{if(attempt===netAttempt)apply(e)}};
     try{
       const first=method==='resume'?await net.resume(handlers):await net[method](method==='create'?selection:code,handlers);
       if(attempt!==netAttempt)return;
-      room=first;role=first.role;enterGame();
+      if(draft&&method!=='resume')adopt(first.role,draft.looks[draft.slot]);
+      draft=null;room=first;role=first.role;
+      wasTogether=!!first.online||method==='resume'&&!!first.both;
+      clearTimeout(returnTimer);resuming=null;retries=0;wireFrozen=false;
+      if(location.hash.startsWith('#room='))history.replaceState({},'',location.href.split('#')[0]);
+      enterGame();
+      if(away||document.hidden)net.setAway?.(true);
       if(!first.both)invite();
-      else notify('你在'+team(role)+'，两人到齐啦！');
+      else if(first.online&&method!=='resume')notify('你在'+team(role)+'，两人到齐啦！');
+      updateWait();bookmark(true);
     }catch(e){
       if(attempt!==netAttempt)return;
-      if(msg?.isConnected)msg.textContent=e.message;else notify(e.message);
-      $('resume').hidden=!net.hasSession();
-    }finally{if(attempt===netAttempt)opening=false}
+      if(resuming){
+        if(e.reason==='invalid'||e.reason==='full'||e.reason==='gone'&&!net.hasSession()){
+          goHome(false);notify(e.message||'房间已关闭');return;
+        }
+        retries++;
+        resuming.issue=e.message;
+        updateWait();
+        clearTimeout(returnTimer);
+        returnTimer=setTimeout(()=>{if(resuming&&!document.hidden)online('resume')},Math.min(15000,1600*2**Math.min(3,retries)));
+      }else{
+        if(msg?.isConnected)msg.textContent=e.message;else notify(e.message);
+        $('resume').hidden=!net.hasSession();
+      }
+    }finally{if(attempt===netAttempt){opening=false;busyPicker(false);GameInstall.playingRoom(!!room||!!resuming)}}
+  }
+  function restoreConnection(code){
+    if(!net.hasSession()){goHome(false);notify('本机没有可恢复的房间。');return}
+    clearTimeout(returnTimer);
+    resuming={code:code||TripStorage.load()?.code||''};
+    if(room)room.online=false;
+    updateWait();
+    if(!away&&!document.hidden)online('resume');
   }
   function goHome(dissolve=true){
     netAttempt++;opening=false;
-    stopAll();stopFilm();
-    if(room)net.close(dissolve);
-    room=null;role=null;state=null;clearTimeout(timer);hide();cancelAnimationFrame(frameLoop);
-    Wardrobe.reset();GameSound.theme(null);
+    stopAll(false);stopFilm();
+    if(room||resuming)net.close(dissolve);
+    clearTimeout(returnTimer);resuming=null;retries=0;wireFrozen=false;pauseSince=null;
+    room=null;role=null;state=null;draft=null;wasTogether=false;clearTimeout(timer);hide();cancelAnimationFrame(frameLoop);
+    TripStorage.clear();boardReady=false;SaveVault.playing(false);GameInstall.playingRoom(false);
+    Wardrobe.reset();GameSound.theme(null);updateWait();
     screen.hidden=true;$('home').hidden=false;$('resume').hidden=!net.hasSession();
     if(location.hash.startsWith('#room='))history.replaceState({},'',location.href.split('#')[0]);
+  }
+  // The room's authoritative pause and mobile visibility are independent.
+  // Losing the peer is not the same operation as leaving the room.
+  function updateWait(){
+    const now=time(),overlay=$('rejoin');
+    const hold=paused()||!!resuming;
+    const showWait=!!resuming||!!room?.both&&(!room.online||wireFrozen||away);
+    if(hold&&pauseSince===null){
+      pauseSince=now;stopAll(false);Rhythm.stop();state?.sim?.suspend();
+    }else if(!hold&&pauseSince!==null){
+      const dt=maxPause(now);
+      if(film)film.start+=Math.min(dt,Math.max(0,now-film.start));
+      if(state?.advanceAt)state.advanceAt=now+.95;
+      if(state?.sim)state.sim.lastTime=null;
+      chapterHint+=dt;lastTick=lastActivity=lastPulse=now;pauseSince=null;
+    }
+    overlay.hidden=!showWait;
+    if(showWait){
+      const reason=resuming?'self':room.waiting||(wireFrozen?'peer':'network');
+      const peer=reason==='peer',joining=reason==='sync';
+      say('waitingTitle',peer?'等待队友重连':joining?'正在同步进度':'正在恢复连接');
+      const motion=state?.sim?.cfg;
+      const name=motion?motion.name:state?.mode==='intro'?Express.courseNames[state.chapter]:'';
+      say('waitingDetail',(name?'「'+name+'」':'游戏')+'已暂停。'+
+        (peer?'队友回来后自动继续。':joining?'正在对齐两人的位置和计时。':'正在尝试回到原来的房间。'));
+      const code=resuming?.code||room?.code;
+      say('waitingCode',code?'房间 '+code:'星光邮局');
+      $('returnRoom').hidden=joining;
+      if(overlay.dataset.role!==String(role)||overlay.dataset.look!==committed.join(',')){
+        overlay.dataset.role=String(role);overlay.dataset.look=committed.join(',');
+        const paint=()=>{
+          for(const r of [0,1])Wardrobe.thumb($('waitHead'+r),Wardrobe.get(r),'hero',.9);
+        };
+        paint();Wardrobe.whenReady(paint);
+      }
+    }
+    refreshAccess();
+  }
+  function maxPause(now){return Math.max(0,now-(pauseSince??now))}
+  function retryRoom(){
+    if(resuming){
+      clearTimeout(returnTimer);
+      if(!opening)online('resume');
+      else net.retry?.();
+    }else net.retry?.();
+    const b=$('returnRoom');
+    b.textContent='重连中…';b.disabled=true;
+    setTimeout(()=>{b.disabled=false;b.textContent='重新连接'},1800);
+  }
+  function bookmark(force=false){
+    if(!state||!boardReady||restorePending||resuming)return;
+    const now=time();
+    if(!force&&now-lastSave<(room?18:1.6))return;
+    lastSave=now;
+    if(room){
+      TripStorage.write({mode:'online',code:room.code,direct},away);return;
+    }
+    const st=state;
+    const base={mode:st.mode,index:st.index,looks:[0,1].map(r=>Wardrobe.encode(Wardrobe.get(r)))};
+    if(st.mode==='hub')Object.assign(base,{x:st.x,hits:st.hits});
+    if(st.mode==='dev')base.clicks=st.clicks;
+    if(st.mode==='run'){
+      Object.assign(base,{part:st.part,night:st.night,practice:st.practice,stats:st.stats,
+        frame:st.sim.saveFrame(),credited:st.credited,coach:$('coach').hidden,menu:modal==='options'});
+    }
+    if(film)base.film={mode:film.mode,elapsed:Math.max(0,(pauseSince??now)-film.start)};
+    TripStorage.write(base,away);
+  }
+  function restoreLocal(saved){
+    if(!['hub','dev','intro','run'].includes(saved.mode))return false;
+    if(!Array.isArray(saved.looks)||saved.looks.length!==2||
+      saved.looks.some(v=>!Wardrobe.decode(v)||Wardrobe.decode(v).hero>=Wardrobe.list().length))return false;
+    if(['intro','run'].includes(saved.mode)&&(!Number.isInteger(saved.index)||!Worlds[saved.index]))return false;
+    if(saved.mode==='run'&&(!Number.isInteger(saved.part)||!LongRoute.parts(Worlds[saved.index])[saved.part]))return false;
+    restorePending=true;
+    try{
+      saved.looks.forEach((id,r)=>Wardrobe.set(r,id));
+      role=null;room=null;enterGame();
+      if(saved.mode==='hub'){
+        if(Array.isArray(saved.x)&&saved.x.length===2&&saved.x.every(x=>Number.isInteger(x)&&x>=0&&x<=10))state.x=saved.x;
+        state.hits=Math.min(2,Math.max(0,Number(saved.hits)||0));
+      }else if(saved.mode==='dev'){
+        scene(DEV);state.clicks=Math.min(100000,Math.max(0,Number(saved.clicks)||0));
+      }else if(saved.mode==='intro'){
+        startStage(saved.index,0,Date.now());
+        if(film)film.start-=Math.min(film.length,saved.film?.elapsed||0);
+      }else{
+        scene(saved.index,Date.now(),{part:saved.part,practice:!!saved.practice,stats:saved.stats,night:saved.night});
+        if(state.sim.restoreFrame(saved.frame)){
+          state.credited=!!saved.credited;
+          $('coach').hidden=!!saved.coach;
+          if(saved.menu&&!state.sim.won)options();
+        }else notify('已从最近一段的起点继续。');
+      }
+      if(state.mode!=='intro')notify('已接上刚才的进度',1400);
+      return true;
+    }catch{
+      goHome(false);notify('这次从最近的存档点继续。');return false;
+    }finally{restorePending=false}
+  }
+  function lifecycle(hidden){
+    if(hidden===away){
+      if(!hidden&&resuming&&!opening)retryRoom();
+      return;
+    }
+    if(hidden)stopAll();
+    away=hidden;
+    if(room||opening)net.setAway?.(hidden);
+    if(!hidden&&resuming&&!opening)retryRoom();
+    updateWait();bookmark(true);
+    if(!hidden&&state){
+      // Refresh the animation loop even after a page-cache restoration.
+      cancelAnimationFrame(frameLoop);
+      frameLoop=requestAnimationFrame(draw);
+    }
+  }
+  document.addEventListener('visibilitychange',()=>lifecycle(!!document.hidden));
+  document.addEventListener('freeze',()=>lifecycle(true));
+  document.addEventListener('resume',()=>lifecycle(!!document.hidden));
+  addEventListener('pagehide',()=>lifecycle(true));
+  addEventListener('pageshow',()=>lifecycle(!!document.hidden));
+  addEventListener('online',()=>{if(resuming&&!opening&&!document.hidden)retryRoom()});
+  function boot(invitation){
+    const saved=TripStorage.load();
+    if(invitation&&(!saved||saved.mode!=='online'||saved.code!==invitation)){pick('join',invitation);return}
+    if(saved?.mode==='online'&&saved.direct===direct&&net.hasSession()){
+      restoreConnection(saved.code);return;
+    }
+    if(saved&&!restoreLocal(saved))TripStorage.clear();
+    if(invitation&&!state)pick('join',invitation);
   }
   function options(){
     const hub=state.mode==='hub';
     const extra=hub?button('chapters','选择关卡','secondary')+button('wardrobe','搭档衣橱','secondary'):button('hub','回到星光邮局','secondary');
     const cfg=state.sim?.cfg;
-    const info=cfg?'<p>'+hintFor(cfg.lesson||cfg.tip)+'</p>':'';
+    const info=cfg?'<p>'+hintFor(cfg.lesson||cfg.tip)+'</p>'+skillsPanel(cfg):'';
+    const fresh=cfg?button('reset','本段重来','secondary'):'';
+    const share=room?button('share','房间码 · '+room.code,'secondary'):'';
+    const sound='<button class="pixel secondary" data-do="soundMenu">'+(GameSound.muted()?'开启声音':'关闭声音')+'</button>';
     show('options','<h2>'+(cfg?cfg.name:'星光邮局')+'</h2>'+info+(room&&!hub?'<p class="minor">联机时游戏继续，搭档还在等你。</p>':'')+
-      '<div class="stack">'+button('close','继续游戏')+extra+button('guide','星光百科','secondary')+
-      button('stamps','查看成就','secondary')+button('leave',room?'离开并关闭房间':'回主菜单','secondary')+'</div>');
+      '<div class="stack pauseTools">'+button('close','继续游戏')+fresh+extra+share+button('guide','星光百科','secondary')+sound+
+      button('stamps','查看成就','secondary')+'<button class="pixel secondary" id="quickInstall" data-do="install">安装与更新</button>'+button('leave',room?'离开并关闭房间':'回主菜单','secondary')+'</div>');
+  }
+  function vaultPanel(){
+    const totals=Stamps.summary(),n=progress.cleared.filter(i=>i<secret).length;
+    return '<section class="vaultCard"><div><strong>我的存档</strong><span>邮戳 '+totals.earned+' / '+totals.total+' · 主线 '+n+' / '+secret+'</span></div>'+
+      '<p id="vaultState" role="status"></p><div class="split">'+button('save','复制存档')+button('load','导入存档','secondary')+'</div>'+
+      '<button class="saveFile" data-do="exportFile">↓ 导出存档文件</button></section>';
   }
   function help(){
-    show('help','<h2>设置和玩法</h2><ol class="guide"><li>两台设备输入同一房间码，或选「同屏双人」共用键盘和触屏。</li>'+
-      '<li><strong>金队</strong> 用 A、D 跑，W 跳，S 向前冲刺。<strong>粉队</strong> 用方向键移动，上键跳，按住下键飘浮。</li>'+
-      '<li>两队可以自由选择角色。联机时只控制自己的一队，两套按键都能用。</li>'+
-      '<li>进度自动存在这台设备。换到另一台设备或 iPhone 主屏幕前，先复制存档。</li></ol>'+
-      '<div class="stack">'+button('guide','打开星光百科')+
-      '<div class="split">'+button('save','复制存档','secondary')+button('load','导入存档','secondary')+'</div>'+button('install','安装与离线','secondary')+'</div>');
+    show('help','<h2>设置和玩法</h2>'+vaultPanel()+
+      '<p class="minor">通过一段、点亮邮戳或换装时自动保存。删除 App、清除网站数据或换机前，请把存档文件另存到「文件」中。</p>'+
+      '<div class="stack">'+button('install','安装与更新','secondary')+button('guide','打开星光百科','secondary')+'</div>'+
+      '<details class="keysHelp"><summary>按键与联机说明</summary><ol class="guide"><li>两台设备通过房间码配对。也可以选择同屏双人，共用键盘和触屏。</li>'+
+      '<li><strong>金队</strong> 用 A、D 跑，W 跳，S 冲刺，F 释放天赋。</li>'+
+      '<li><strong>粉队</strong> 用方向键移动，上键跳，下键飘浮，/ 键释放天赋。</li>'+
+      '<li>接力按键随玩法变化。双机联机时两套键盘按法都控制自己，切到后台会自动暂停。</li></ol></details>');
+    SaveVault.update();
   }
   function transfer(write){
     show('save','<h2>'+(write?'带走你的旅程':'导入存档')+'</h2><p class="minor">'+(write?
-      '包含关卡、成就和穿搭。房间码和联机记录不会一起复制。':'粘贴以 POST2. 开头的存档。进度和成就会合并，两队穿搭将切换为导入的造型。')+'</p>'+
+      '备份包含关卡、邮戳、最高分和穿搭，不含房间码和联机记录。':'打开导出的 txt 文件，或粘贴 POST2. 开头的存档。合并会保留现有进度和已得邮戳，穿搭将采用导入的造型。')+'</p>'+
+      (write?'':'<label class="selectSave">选择存档文件<input id="fileIn" type="file" accept=".txt,text/plain" aria-label="选择存档文件"></label>')+
       '<textarea id="archive" spellcheck="false" aria-label="游戏存档" autocapitalize="off" rows="4" '+(write?'readonly':'')+'></textarea>'+
-      '<div class="stack">'+button(write?'copySave':'importSave',write?'复制存档':'合并存档')+button('help','返回设置','secondary')+'</div>');
-    if(write)$('archive').value=Journal.serialise();
+      '<div id="importInfo" class="minor" role="status"></div>'+
+      '<div class="stack">'+button(write?'copySave':'importSave',write?'复制存档':'合并存档')+
+      (write?button('exportFile','导出存档文件','secondary'):'')+button('help','返回设置','secondary')+'</div>');
+    const field=$('archive');
+    if(write){field.value=Journal.serialise();return}
+    function preview(){
+      const record=Journal.decode(field.value);
+      const count=record?new Set(record.album.earned.filter(k=>Stamps.title(k))).size:0;
+      say('importInfo',record?'已识别 '+count+' 枚邮戳 · '+new Set(record.progress.cleared).size+' 项挑战':field.value?'无法识别，请检查文件或文字。':'');
+    }
+    field.addEventListener('input',preview);
+    $('fileIn').addEventListener('change',async e=>{
+      const source=e.target.files?.[0];if(!source)return;
+      try{
+        if(source.size>100000)throw Error('size');
+        const raw=await source.text();if(!field.isConnected)return;
+        if(!Journal.decode(raw))throw Error('format');
+        field.value=raw;preview();
+      }catch{if(field.isConnected){field.value='';say('importInfo','文件内容无效，请选择星光邮局导出的 txt 存档。')}}
+    });
   }
-  function closet(){
+  function closet(fromPicker=false){
     if(state&&state.mode!=='hub')return;
     show('closet','',false,false);box.classList.add('closetPanel');
-    Locker.open({container:box,ownRole:role,close:hide,changed:()=>{
-      hide();
-      if(room){
-        // A partner may start a stage while this choice is still in transit.
-        // Only the ordered room event may change an avatar's abilities.
-        Wardrobe.set(role,committed[role]);
-        lookSent=false;syncLook();
-      }
-      if(state)update();
-      notify('穿好啦，准备出发！',1250);
-    }});
+    const existing=fromPicker?draft:null;
+    Locker.open({container:box,ownRole:existing?existing.slot:role,starting:existing?.looks,
+      close:()=>existing?pick():hide(),changed:looks=>{
+        if(existing){
+          existing.looks[existing.slot]=looks[existing.slot];pick();return;
+        }
+        hide();
+        if(room){
+          // A partner may start a stage while this choice is still in transit.
+          Wardrobe.set(role,committed[role]);lookSent=false;syncLook();
+        }
+        if(state){update();bookmark(true)}
+        notify('穿好啦，准备出发！',1250);
+      }});
   }
-  function guide(){
-    const practice=state&&state.mode!=='hub'?null:i=>{
+  function guide(fromPicker=false){
+    const practice=fromPicker||state&&state.mode!=='hub'?null:i=>{
       if(!state)enterGame();
       launch(PRACTICE+i);
     };
     show('guide','',false,false);box.classList.add('guidePanel');
     Guide.open({container:box,cleared:progress.cleared,found:progress.found,astra:Stamps.has('astra'),
-      startChapter:state?.sim?.cfg.chapter,practice,close:hide});
+      startChapter:state?.sim?.cfg.chapter,showHeroes:fromPicker,practice,close:()=>fromPicker?pick():hide()});
   }
   function stamps(rare){
     show('stamps','',true,false);Stamps.open(box,rare);
@@ -291,7 +514,7 @@
     if(!film)return;
     cancelAnimationFrame(film.job);
     $('film').hidden=true;film=null;
-    $('home').inert=!!modal;screen.inert=!!modal;
+    refreshAccess();
   }
   function playFilm(chapter,outro,mode){
     stopFilm();stopAll(false);hide();
@@ -306,6 +529,7 @@
     say('skip',mode==='album'?'返回':'跳过');
     const animate=()=>{
       if(cinema!==film)return;
+      if(paused()||resuming){cinema.job=requestAnimationFrame(animate);return}
       const t=Math.max(0,time()-cinema.start);
       Cinema.draw(ctx,chapter,outro,Math.min(t,cinema.length));
       say('subtitle',Cinema.caption(chapter,outro,t));
@@ -322,7 +546,7 @@
     animate();
   }
   function skipFilm(){
-    if(!film)return;
+    if(!film||locked()||paused())return;
     const {mode,chapter}=film;
     if(mode==='intro'){
       if(!room||room.online)send('next');
@@ -342,26 +566,112 @@
       Wardrobe.thumb($('p'+i).querySelector('.badgeHead'),Wardrobe.get(i),'hero',.94);
     }
   }
-  // The third pad always means W / Up. Highlight its purpose in this mode.
+  // Tap positions are stable. The legends follow the real action at this stop.
   function padLabels(cfg,r){
-    const key=cfg?.trial?cfg.mode:-1;
-    const flight=Wardrobe.powered()[r]&&state.mode==='run'&&!cfg?.trial;
-    const jump=flight?'飞行':key===9?'打拍':key===11?'中音':'跳跃';
-    const action={4:'换轨',5:'举盾',7:'加宽',8:'捶打',12:r?'上菜':'下锅',13:'锁定',14:'翻牌',15:'开盾',17:'发信'};
-    const skill=cfg?.battle?'发射':cfg?.trial?action[key]||'技能':r?'飘浮':'冲刺';
-    const vertical=r===1&&(key===13||key===15);
-    const buttons=[vertical?'升':'◀',vertical?'降':'▶',jump,skill];
-    const desc=[vertical?'升高':'向左',vertical?'降低':'向右',jump,skill];
-    const unused=[8,9].includes(key)?[0,1]:[];
-    if(key>=0&&!action[key])unused.push(3);
-    if([6,10,16].includes(key))unused.push(2);
-    return {buttons,desc,unused};
+    const relay=cfg?.trial?RelaySkills.info(cfg.mode,r):null;
+    const hub=state.mode==='hub';
+    const talent=!hub&&!relay&&cfg?Talents.info(Wardrobe.get(r).hero):null;
+    const vertical=r===1&&(cfg?.mode===13||cfg?.mode===15);
+    const flight=Wardrobe.powered()[r]&&!hub&&!relay;
+    const jump=relay?relay.jump:flight?'飞行':'跳跃';
+    const skill=hub?'比心':cfg?.battle?'发射':relay?relay.name:r?(flight?'悬停':'飘浮'):'冲刺';
+    const captions=[vertical?'升':'◀',vertical?'降':'▶',jump,skill,talent?.name];
+    const desc=[vertical?'升高':'向左',vertical?'降低':'向右',jump,skill,talent?.name];
+    if(relay&&!relay.directions)captions[0]=captions[1]=null;
+    return {captions,desc,relay,talent};
+  }
+  function skillsPanel(cfg){
+    const rows=[];
+    for(const r of role===null?[0,1]:[role]){
+      const def=cfg.trial?RelaySkills.info(cfg.mode,r):Talents.info(Wardrobe.get(r).hero);
+      const hot=cfg.trial?(r?'↓':'S'):(r?'/':'F');
+      const info=cfg.battle?def.battle:def.tip;
+      rows.push('<div class="skillRow team'+r+'"><strong>'+team(r)+' · '+def.name+
+        ' <kbd>'+hot+'</kbd></strong> '+info+'</div>');
+    }
+    return '<div class="skillList">'+rows.join('')+'</div>';
+  }
+  const popTimer=[null,null];
+  function skillNotice(r,text){
+    const el=$('skillNote'+r);
+    el.textContent=text;el.hidden=false;clearTimeout(popTimer[r]);
+    popTimer[r]=setTimeout(()=>el.hidden=true,1220);
+  }
+  function activateTalent(r){
+    const sim=state.sim;
+    if(!sim?.state.talents||sim.won)return;
+    const cur=Talents.status(sim.state,r);
+    if(cur.remaining>0){skillNotice(r,cur.name+' · 还要 '+Math.ceil(cur.remaining)+' 秒');return}
+    if(room){
+      const undo=sim.predict(r,0,4);
+      if(!room.online||!net.send({kind:'ping',level:route(state),dx:0,dy:0})){
+        undo?.();return;
+      }
+    }else sim.control(r,0,4);
+    const def=Talents.info(Wardrobe.get(r).hero);
+    skillNotice(r,'✦ '+def.name);fx(['rise','jump','bell','quake','wind','plane'][Wardrobe.get(r).hero]);
+    skillMeters(state);
+  }
+  function hintAction(run,r){
+    const s=run.sim.state,p=s.p[r];
+    if(s.trial){
+      const cool=RelaySkills.status(s,r).remaining;
+      if(cool>0)skillNotice(r,'冷却 · '+Math.ceil(cool)+' 秒');
+    }else if(s.battle){
+      if(p.sent)skillNotice(r,'已发射，等搭档');
+      else if(p.charge<2)skillNotice(r,'再接 '+(2-p.charge)+' 颗同色星');
+      else if(s.lead!=null&&s.lead!==r&&!s.p[s.lead].sent)skillNotice(r,'等搭档先发射');
+    }else if(r===0&&p.cooldown>0)skillNotice(r,'冲刺恢复中');
+    else if(r===1&&p.grounded)skillNotice(r,'先跳起，再按住');
+    else if(r===1&&!p.hover&&!s.superRoles?.[r])skillNotice(r,'落地补满飘浮');
+  }
+  function cooldown(b,status){
+    const left=status?.remaining||0,lit=!!status?.active;
+    const label=left>0?(left>=1?Math.ceil(left):Math.ceil(left*10)/10)+'s':'';
+    if(b.dataset.wait!==label)b.dataset.wait=label;
+    b.classList.toggle('charged',lit);
+    b.classList.toggle('recovering',left>0&&!lit);
+  }
+  function skillMeters(run){
+    const s=run.sim.state,cfg=run.sim.cfg;
+    if(!s||s.won)return;
+    const memo=run.meters||=[{},{}];
+    for(let r=0;r<2;r++){
+      const p=s.p[r],bars=buttons[r],m=memo[r];
+      const relay=s.trial?RelaySkills.status(s,r):null;
+      const talent=s.talents?Talents.status(s,r):null;
+      const main=relay||(s.battle?{active:p.charge>=2&&!p.sent}:{active:r?p.hovering:p.dash>0,remaining:r?0:p.cooldown/60});
+      cooldown(bars[3],main);cooldown(bars[4],talent);
+      if(relay?.feedback&&relay.feedback!==m.feedback&&(role==null||r===role))skillNotice(r,relay.feedback);
+      m.feedback=relay?.feedback||'';
+      const label=talent||relay;
+      if(label){
+        const title=talent?.name||RelaySkills.info(cfg.mode,r).name;
+        const text=title+(label.remaining>0?' '+Math.ceil(label.remaining)+'s':'');
+        if(text!==m.legend){
+          m.legend=text;
+          say('power'+r,text);
+        }
+      }
+      if(!s.trial&&m.flight!==s.superRoles?.[r]){
+        m.flight=!!s.superRoles?.[r];
+        bars[2].textContent=m.flight?'飞行':'跳跃';
+        bars[2].setAttribute('aria-label',team(r)+bars[2].textContent);
+        if(!s.battle&&r===1){
+          bars[3].textContent=m.flight?'悬停':'飘浮';
+          bars[3].setAttribute('aria-label',team(r)+bars[3].textContent);
+        }
+      }
+    }
   }
   function update(){
+    if(state.sim)state.meters=null;
     const hub=state.mode==='hub',dev=state.mode==='dev',run=state.mode==='run',lev=state.sim?.cfg;
     screen.classList.toggle('studio',dev);screen.classList.toggle('hub',hub);
     screen.classList.toggle('run',run);screen.classList.toggle('arcade',!!(lev?.trial||lev?.battle));
     screen.classList.toggle('tandem',!room);
+    screen.classList.toggle('platform',!!lev&&!lev.battle&&!lev.trial);
+    screen.classList.toggle('boss',!!lev?.battle);
     const sceneName=hub?'星光邮局':dev?'秘密开发室':lev?.name||'';
     say('stageName',sceneName);
     let place=hub?'两人集合':dev?'开发者彩蛋':'';
@@ -404,14 +714,26 @@
       const p=$('p'+i);
       p.classList.toggle('remote',!!room&&i!==role);
       p.querySelector('em').textContent=i===role?'我':'';
-      p.querySelector('kbd').textContent=room?'A D / W / S':i?'← → / ↑ / ↓':'A D / W / S';
+      const talentKey=run&&!lev.trial?(i&&!room?' · /':' · F'):'';
+      p.querySelector('kbd').textContent=(i&&!room?'← → · ↑ · ↓':'A D · W · S')+talentKey;
+      say('power'+i,'');$('power'+i).hidden=!run;
+      clearTimeout(popTimer[i]);$('skillNote'+i).hidden=true;
       const buttons=p.querySelectorAll('.pad button');
       const labels=padLabels(lev,i);
+      p.classList.toggle('noArrows',!labels.captions[0]);p.classList.toggle('noJump',!labels.captions[2]);
+      p.classList.toggle('withTalent',!!labels.talent);
       buttons.forEach((b,j)=>{
-        b.textContent=labels.buttons[j];b.disabled=labels.unused.includes(j);
-        b.setAttribute('aria-label',team(i)+labels.desc[j]);
+        const title=labels.captions[j];
+        b.textContent=title||'';b.hidden=b.disabled=!title;
+        b.setAttribute('aria-label',team(i)+(labels.desc[j]||'未启用'));
+        b.classList.toggle('hasTalent',j===4);
+        if(j===3||j===4)cooldown(b,null);
+        if(j===4&&labels.talent)b.style.setProperty('--talent',labels.talent.color);
+        b.title=j===4&&labels.talent?(lev.battle?labels.talent.battle:labels.talent.tip):j===3&&labels.relay?labels.relay.tip:'';
       });
     }
+    Handheld.refresh();
+    if(state.sim)skillMeters(state);
     refreshNames();Wardrobe.whenReady(refreshNames);
   }
   // A station consists of successive stages with their own safe restart points.
@@ -427,14 +749,14 @@
     resetView();
     if(index===HUB){
       if(changing())lookSent=false;
-      state={mode:'hub',x:[3,7],jump:[-10,-10],leapAt:[-10000,-10000],bump:-10,hits:0,held:[null,null]};
+      state={mode:'hub',x:[3,7],heartAt:[-10,-10],jump:[-10,-10],leapAt:[-10000,-10000],bump:-10,hits:0,held:[null,null]};
     }else if(index===DEV){
       state={mode:'dev',clicks:0};
       Stamps.unlock('backstage');
     }else{
       const base=Worlds[index],pieces=LongRoute.parts(base);
       const {part=0,practice=false,night=null}=settings;
-      const cfg={...pieces[part],superRoles:Wardrobe.powered()};
+      const cfg={...pieces[part],superRoles:Wardrobe.powered(),avatars:[0,1].map(r=>Wardrobe.get(r).hero)};
       const stats={...fresh(),...settings.stats};
       stats.assisted||=cfg.superRoles.some(Boolean);
       const total=pieces.length;
@@ -453,6 +775,7 @@
     document.querySelector('.backdrop').style.backgroundImage='url("'+url('art/'+bg+'.webp')+'")';
     GameSound.theme(cfg);update();fx('bell');
     if(index===DEV)notify('秘密开发室开张！点画面，给 Astra 加需求。');
+    bookmark(true);
   }
   function startStage(i,part,at){
     const cfg=Worlds[i];
@@ -464,7 +787,7 @@
       resetView();
       state={mode:'intro',index:i,chapter:cfg.chapter};
       if(i===secret){Stamps.unlock('link');Journal.start(i,0,stats)}
-      playFilm(cfg.chapter,false,'intro');
+      playFilm(cfg.chapter,false,'intro');bookmark(true);
     }else scene(i,at,{part,stats});
   }
   // A five-stop night shift cycles through platforming, reflexes, music,
@@ -486,10 +809,12 @@
     scene(index,at,{part,night:n});
   }
   function enterGame(){
+    SaveVault.playing(true);boardReady=false;
     $('home').hidden=true;screen.hidden=false;
     seen=[!room,!room];lookSent=false;committed=[0,1];
     if(room){Wardrobe.set(0,0);Wardrobe.set(1,1);Wardrobe.set(role,Wardrobe.saved(role))}
     scene(HUB);
+    boardReady=true;bookmark(true);updateWait();
     cancelAnimationFrame(frameLoop);
     frameLoop=requestAnimationFrame(draw);
   }
@@ -503,6 +828,7 @@
       const n=run.night.count+1;
       progress.night=Math.max(progress.night,n);Stamps.night(n);Journal.save();return;
     }
+    Stamps.scan(s);
     run.stats.deaths+=s.deaths||0;
     run.stats.letters+=s.collected?.filter(Boolean).length||0;
     if(hasMore(run))Journal.start(run.index,run.part+1,run.stats);
@@ -523,17 +849,26 @@
   }
   function refreshRun(now){
     const run=state,sim=run.sim,cfg=sim.cfg;
-    sim.paused=room?!room.online:!!modal||document.hidden;
-    if(room?.online&&role===0&&!sim.won&&now-lastTick>.7){
+    sim.paused=paused()||!!resuming||!room&&!!modal;
+    if(room?.online&&!sim.paused&&role===0&&!sim.won&&now-lastTick>.7){
       lastTick=now;net.send({kind:'tick',level:route(run)});
       if(state!==run)return;
     }
     sim.advance(now);
     const s=sim.state;
-    if(sim.won){finish(run,now);return}
+    if(sim.won){if(!sim.paused)finish(run,now);return}
+    skillMeters(run);
     if(!run.practice&&!run.night)Stamps.scan(sim.confirmed);
     for(let i=0;i<2;i++){
       const effect=Magic.active(s,i);
+      const event=s.magicNotes?.[i];
+      if(event&&s.frames-event.at<24&&(role===null||role===i)){
+        run.lastNote||=[-1,-1];
+        if(run.lastNote[i]!==event.at){
+          run.lastNote[i]=event.at;
+          skillNotice(i,event.text);
+        }
+      }
       if(run.lastMagic[i]!==effect&&effect)fx(effect==='pig'?'pig':Magic.definitions[effect].good?'rise':'blocked');
       run.lastMagic[i]=effect;
     }
@@ -577,15 +912,22 @@
     const now=time();
     if(now-lastActivity>.65)stopAll();
     lastActivity=now;
+    if(paused()||resuming){frameLoop=requestAnimationFrame(draw);return}
     if(state.mode==='hub')syncLook();
     if(!film&&now-lastPulse>=.21){lastPulse=now;pulse()}
     if(state?.mode==='run'&&!film)refreshRun(now);
     if(state&&!film&&state.mode!=='intro')Paint.draw(state,role);
-    if(state)frameLoop=requestAnimationFrame(draw);
+    if(state){bookmark();frameLoop=requestAnimationFrame(draw)}
   }
   function apply(e){
     if(!state)return;
     const r=e.role;
+    if((e.kind==='freeze'||e.kind==='thaw')&&e.level===999){
+      wireFrozen=e.kind==='freeze';
+      if(state.sim)state.sim.event(e);
+      if(state.mode==='hub')state.held=[null,null];
+      stopAll(false);updateWait();return;
+    }
     if(e.kind==='look'){
       if((state.mode==='hub'||state.mode==='intro')&&e.level===HUB&&Wardrobe.decode(e.dx)){
         committed[r]=e.dx;
@@ -642,7 +984,7 @@
     if(state.mode!=='hub')return;
     if(e.kind==='control'||e.kind==='intent'){
       if(e.kind==='control'){
-        if(e.dy===2)state.held[r]=e.at;
+        if(e.dy===2){state.held[r]=e.at;state.heartAt[r]=time();fx('heart')}
         if(e.dy===3)state.held[r]=null;
       }else if(state.held[r]!=null)state.held[r]=(e.dy&2)?e.at:null;
       if(state.x[0]===9&&state.x[1]===1&&state.held.every(at=>at!=null&&e.at-at<650))startStage(secret,0,e.at);
@@ -684,7 +1026,7 @@
     for(const key of holds.values()){
       if(key.r!==r)continue;
       if(key.j<2)dx=key.j?1:-1;
-      else mask|=key.j===2?1:2;
+      else if(key.j===2||key.j===3)mask|=key.j===2?1:2;
     }
     return {dx,mask};
   }
@@ -748,7 +1090,12 @@
     holds.set(id,entry);el?.classList.add('pressed');
     const now=intent(r);
     if(state.mode==='run'){
-      if(old.dx!==now.dx||old.mask!==now.mask)control(r,j===2?1:j===3?2:0);
+      if(j===4){activateTalent(r);return}
+      if(old.dx!==now.dx||old.mask!==now.mask){
+        if(j===3)hintAction(state,r);
+        control(r,j===2?1:j===3?2:0);
+        if(j===3)skillMeters(state);
+      }
       return;
     }
     if(j===3){if(!(old.mask&2))send('control',r,0,2);return}
@@ -764,9 +1111,9 @@
     };
     move(true);
   }
-  const buttons=[0,1].map(i=>['◀','▶','跳跃',i?'飘浮':'冲刺'].map((title,j)=>{
+  const buttons=[0,1].map(i=>['◀','▶','跳跃',i?'飘浮':'冲刺','天赋'].map((title,j)=>{
     const b=document.createElement('button');b.textContent=title;
-    b.setAttribute('aria-label',team(i)+['向左','向右','跳跃','技能'][j]);
+    b.setAttribute('aria-label',team(i)+['向左','向右','跳跃','技能','天赋'][j]);
     $('p'+i).querySelector('.pad').appendChild(b);
     return b;
   }));
@@ -780,47 +1127,58 @@
       press(id,r,state.x[r]===col?2:col>state.x[r]?1:0);
     },
     escape(){
+      if(locked())return;
       if(film){skipFilm();return}
       if(modal==='win'||modal==='wait'&&!room?.both)return;
       if(modal)action('close');else if(state)options();
     },
     enter(){
+      if(locked())return true;
       if(film){skipFilm();return true}
-      if(modal==='join'){online('join');return true}
+      if(modal==='choose'&&draft?.mode==='join'&&document.activeElement===$('codeInput')){submit();return true}
       return false;
     }
   });
   function action(a){
+    if(a==='soundMenu'){GameSound.toggle();options();return}
+    if(a==='returnRoom'){retryRoom();return}
+    if(a==='quitWaiting'){goHome();return}
+    if(locked())return;
     if(a==='close'){
-      if(opening){netAttempt++;opening=false;net.close(false)}
+      if(draft&&(modal==='closet'||modal==='guide')){pick();return}
+      if(modal==='choose')draft=null;
+      if(opening){netAttempt++;opening=false;net.close(false);GameInstall.playingRoom(false)}
       hide();return;
     }
-    if(a==='local'){role=null;room=null;enterGame();return}
-    if(a==='create'){createDialog();return}
-    if(a==='join'){joinDialog();return}
-    if(a==='open'){online('create');return}
-    if(a==='enter'){online('join');return}
-    if(a==='resume'){online('resume');return}
+    if(a==='local'||a==='create'||a==='join'){pick(a);return}
+    if(a==='resume'){restoreConnection();return}
     if(a==='help'){help();return}
     if(a==='options'){options();return}
-    if(a==='install'){show('install',GameInstall.panel());GameInstall.checkCache();return}
+    if(a==='install'){show('install',GameInstall.panel(!!room));GameInstall.update();GameInstall.checkCache();return}
+    if(a==='updateApp'){GameInstall.action(()=>bookmark(true));return}
     if(a==='installNow'){GameInstall.install();return}
     if(a==='skip'){skipFilm();return}
     if(a==='coach'){$('coach').hidden=true;return}
     if(a==='save'||a==='load'){transfer(a==='save');return}
+    if(a==='exportFile'){
+      try{SaveVault.exportFile();notify('请把存档保存在「文件」或云盘中。')}
+      catch{transfer(true);notify('这个浏览器无法直接下载，请复制存档。')}
+      return;
+    }
     if(a==='copySave'){
       $('archive').select();
       copyText($('archive').value,'存档已复制，记得先保存到备忘录','请长按选中的文字复制');
       return;
     }
     if(a==='importSave'){
-      if(Journal.restore($('archive').value)){hide();notify('存档已合并，欢迎回来！')}
+      if(Journal.restore($('archive').value)){SaveVault.write(true);hide();
+        notify(SaveVault.current().localOK?'存档已合并，欢迎回来！':'已合并到当前游戏，请保留备份文件。')}
       else notify('这份存档不完整，请检查后再试。');
       return;
     }
     if(a==='wardrobe'){closet();return}
     if(a==='guide'){guide();return}
-    if(a==='stamps'||a==='rare'){stamps(a==='rare');return}
+    if(a==='stamps'||a==='rare'||a==='characters'){stamps(a==='rare'?true:a);return}
     if(a.startsWith('gift')){gift(Number(a.slice(4)));return}
     if(a.startsWith('intro')||a.startsWith('outro')){playFilm(Number(a.slice(5)),a[0]==='o','album');return}
     if(a==='album'){gallery();return}
@@ -828,10 +1186,6 @@
     if(a==='leave'){goHome();return}
     if(a==='share'){invite();return}
     if(a==='copy'){copy();return}
-    if(a.startsWith('select')){
-      selection=Number(a.slice(-1));
-      document.querySelectorAll('.chars button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selection)));return;
-    }
     if(a.startsWith('chapter')){chapter(Number(a.slice(7)));return}
     if(a.startsWith('card')){postcard(Number(a.slice(-1)),false);return}
     if(!state)return;
@@ -861,5 +1215,6 @@
   }
   $('resume').hidden=!net.hasSession();
   const match=location.hash.match(/^#room=([1-9][0-9]{6})$/);
-  if(match)joinDialog(match[1]);
+  SaveVault.bind(notify);
+  boot(match?.[1]);
 })();

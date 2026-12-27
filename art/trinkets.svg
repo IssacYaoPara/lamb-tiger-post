@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 96 64" shape-rendering="crispEdges">
+  <title>星光邮局 · 六种旅途道具</title>
+  <desc>蜜糖减速、铅靴、破洞口袋、飞翼汽水、双倍星糖、护航纸鹤。每格一百六十像素。</desc>
+  <!-- Each local unit is a five-pixel square at native atlas size. -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g id="honey">
+      <path d="M17 12 24 3h3v3l-7 8z" fill="#b35227" stroke="#37152e" stroke-width="2"/>
+      <path d="M19 11 25 3h2l-6 8z" fill="#ffca6a"/>
+      <path d="M8 8h14v6h2v2h2v9h-2v2h-2v1H8v-1H6v-2H4v-9h2v-2h2z" fill="#f57a1a" stroke="#37152e" stroke-width="2"/>
+      <path d="M5 18h20v6h-2v2h-2v1H9v-1H7v-2H5z" fill="#c5471e"/>
+      <path d="M6 17h16v7h-2v1H9v-1H7v-2H6z" fill="#ff9e1b"/>
+      <path d="M6 12h17v2h-2v4h-1v2h-2v-6h-3v2h-3v-3H9v7H8v2H6v-4H5v-4h1z" fill="#92311e"/>
+      <path d="M8 7h14v2h2v3h-2v4h-1v2h-2v-5h-3v2h-3v-3h-3v6H9v2H7v-7H5v-3h2V8h1z" fill="#ffce29" stroke="#532033" stroke-width="1"/>
+      <path d="M9 8h13v1h2v2H8v3H6v-3h1V9h2z" fill="#fff27c"/>
+      <path d="M7 6h16v4H7z" fill="#a44b2a" stroke="#37152e" stroke-width="2"/>
+      <path d="M8 6h14v2H8z" fill="#f5a04c"/>
+      <path d="M9 6h6v1H9zM7 11h2v4H7zM19 13h1v3h-1z" fill="#fffbee"/>
+      <path d="M12 17h5v1h2v4h-2v1h-5v-1h-2v-4h2z" fill="#fff1a9"/>
+      <path d="M12 18h1v2h-1zM16 18h1v2h-1zM14 20h2v1h-2z" fill="#522036"/>
+      <path d="M24 26h2v-3h2v3h2v2h-2v1h-5v-2h1z" fill="#ffbd18" stroke="#491833" stroke-width="1"/>
+      <path d="M26 26h2v1h-2z" fill="#fff7af"/>
+      <path d="M4 2h1v2h2v1H5v2H4V5H2V4h2z" fill="#ffec76"/>
+    </g>
+    <g id="lead-boot" transform="translate(32)">
+      <path d="M6 5h13v11h3v2h4v1h2v3h1v5h-2v1H5v-1H3v-5h1v-4h2z" fill="#534c7d" stroke="#301632" stroke-width="2"/>
+      <path d="M6 9h5v10H8v3H6v-1H5v-3h1z" fill="#8a91b6"/>
+      <path d="M14 11h4v6h3v2h5v2h2v2H14v-2h-2v-3h2z" fill="#a2b6d1"/>
+      <path d="M17 19h8v1h2v2h-9v-1h-1z" fill="#e2f4ff"/>
+      <path d="M4 4h16v6H4z" fill="#676692" stroke="#341936" stroke-width="2"/>
+      <path d="M5 4h14v2H5zM6 6h3v3H6z" fill="#c1cde0"/>
+      <path d="M6 4h5v1H6zM7 6h1v1H7zM19 19h4v1h-4z" fill="#fffdfb"/>
+      <path d="M6 12h12v4H6z" fill="#783e49" stroke="#291732" stroke-width="1"/>
+      <path d="M11 11h6v6h-6z" fill="#ffb640" stroke="#3e1a36" stroke-width="1"/>
+      <path d="M13 13h3v2h-3z" fill="#573149"/>
+      <path d="M4 23h24v4H4z" fill="#373358" stroke="#2c142e" stroke-width="1"/>
+      <path d="M4 23h24v1H4zM6 25h3v1H6zM12 25h3v1h-3zM18 25h3v1h-3zM24 25h3v1h-3z" fill="#93a5bd"/>
+      <path d="M5 27h5v2H5zM12 27h4v2h-4zM18 27h4v2h-4zM24 27h4v2h-4z" fill="#26132f"/>
+      <path d="M24 5h3v6h3l-4 5h-1l-4-5h3z" fill="#ff8052" stroke="#321730" stroke-width="1.7"/>
+      <path d="M24 5h3v2h-3zM22 11h5v1h-5z" fill="#ffe495"/>
+    </g>
+    <g id="torn-satchel" transform="translate(64)">
+      <path d="M8 10V7h2V5h3V4h6v1h3v2h1v3h-4V8h-7v2z" fill="#e39a58" stroke="#36132f" stroke-width="2"/>
+      <path d="M4 9h21v2h2v9l-3 2-2-3-3 4-2-3-2 5H6v-1H4v-2H3V11h1z" fill="#c13e55" stroke="#37132e" stroke-width="2"/>
+      <path d="M4 12h17v4h-3v2h-6v5H6v-2H4z" fill="#fd6a6f"/>
+      <path d="M5 9h20v6l-6 4H9l-5-4v-5h1z" fill="#ff866e" stroke="#5c203f" stroke-width="1.5"/>
+      <path d="M5 10h19v2H5zM5 12h2v3H5z" fill="#ffd099"/>
+      <path d="M7 10h8v1H7zM7 20h2v2H7z" fill="#fff3d5"/>
+      <path d="M14 13h3v-1h2v3h-1v1h-1v1h-2v1h-1v-1h-2v-1h-1v-1h-1v-3h3v1z" fill="#ffe8a1" stroke="#993448" stroke-width="1"/>
+      <path d="M24 18l1 3 4 1-3 2 1 4-3-2-3 2 1-4-3-2 4-1z" fill="#ffcf27" stroke="#3c1a32" stroke-width="1.5"/>
+      <path d="M23 22h2v2h-2z" fill="#fff8be"/>
+      <path d="M15 24h2v2h2v2h-2v2h-2v-2h-2v-2h2z" fill="#ffda49" stroke="#491c35" stroke-width="1"/>
+      <path d="M28 14h1v2h2v1h-2v2h-1v-2h-2v-1h2z" fill="#fff4b4"/>
+    </g>
+    <g id="wing-soda" transform="translate(0 32)">
+      <path d="M12 15C10 12 7 9 3 9c-2 1-2 4 0 7H2v2c0 2 2 3 4 3v2h5l3-6z" fill="#ffd0e9" stroke="#341630" stroke-width="2"/>
+      <path d="M20 15c2-3 5-6 9-6 2 1 2 4 0 7h1v2c0 2-2 3-4 3v2h-5l-3-6z" fill="#ffd0e9" stroke="#341630" stroke-width="2"/>
+      <path d="M3 10h3l5 6-5-1-3-2zM4 16l7 3-5 1-2-2zM29 10h-3l-5 6 5-1 3-2zM28 16l-7 3 5 1 2-2z" fill="#fff8e8"/>
+      <path d="M13 6h6v5l2 3h1v13h-2v2h-8v-2h-2V14h1l2-3z" fill="#357acc" stroke="#321839" stroke-width="2"/>
+      <path d="M13 7h5v5l2 3v10h-2v2h-5v-1h-2V15l2-3z" fill="#48defb"/>
+      <path d="M14 7h3v5h-3v2h-2v3h-1v-3h1v-2h2z" fill="#b8fbff"/>
+      <path d="M12 4h8v4h-8z" fill="#ff766c" stroke="#391636" stroke-width="1.5"/>
+      <path d="M13 4h6v1h-6zM12 24h2v2h-2z" fill="#fff9d4"/>
+      <path d="M11 17h10v7H11z" fill="#eaeeff"/>
+      <path d="M17 15h2l-2 4h3l-6 7 1-5h-3z" fill="#ffcb2f" stroke="#af5721" stroke-width=".8"/>
+      <path d="M6 3h2v2H6zM23 7h2v2h-2zM25 2h3v3h-3z" fill="#99f8ff"/>
+      <path d="M6 3h1v1H6zM25 2h2v1h-2z" fill="#f4ffff"/>
+    </g>
+    <g id="double-sweet" transform="translate(32 32)">
+      <path d="M9 15 3 11H2v10h1l6-3zM23 15l6-4h1v10h-1l-6-3z" fill="#c57cec" stroke="#3a1535" stroke-width="2"/>
+      <path d="M2 13h2l3 3-5-1zM30 13h-2l-3 3 5-1z" fill="#ffe4f8"/>
+      <path d="M15 3h2l4 7 8 2-6 7 1 8-8-3-8 3 1-8-6-7 8-2z" fill="#f57f28" stroke="#331730" stroke-width="2"/>
+      <path d="M16 4l4 7 7 1-5 6v6l-6-3-7 3 1-6-5-6 7-1z" fill="#ffdb42"/>
+      <path d="M16 5l-3 7-7 1 5 3 2-2 5-2z" fill="#fff8ac"/>
+      <path d="M14 8h2v2h-2zM8 12h3v1H8zM22 11h2v1h-2z" fill="#fffef4"/>
+      <!-- The multiplication mark is drawn as paths, with no font dependency. -->
+      <path fill="#ffd943" d="M8 13h16v8H8z"/>
+      <path fill="#4b1b37" d="M9 14h2v1h1v1h1v-1h1v-1h2v2h-1v1h-1v1h1v1h1v2h-2v-1h-1v-1h-1v1h-1v1H9v-2h1v-1h1v-1h-1v-1H9zM17 13h6v1h1v3h-1v1h-2v1h3v2h-7v-3h1v-1h2v-1h2v-1h-5z"/>
+      <path fill="#ffe453" d="M8 14v7H7v-7zM24 14h1v7h-1z"/>
+      <path d="M5 3h1v2h2v1H6v2H5V6H3V5h2zM26 6h2v2h-2zM4 24h2v2H4z" fill="#ffeb89"/>
+    </g>
+    <g id="paper-crane" transform="translate(64 32)">
+      <path d="M3 14 8 8l5 5 1-10 7 12 8-4-4 9-5 2-3 7-5-7-4-9z" fill="#8cfbff" fill-opacity=".48" stroke="#a8ffff" stroke-opacity=".42" stroke-width="4"/>
+      <path d="M3 14 8 8l5 6 1-11 7 12 8-4-4 9-5 2-3 7-5-7-4-9z" fill="#fffbdf" stroke="#351a45" stroke-width="1.8"/>
+      <path d="M3 14 8 8v5z" fill="#ffb953"/>
+      <path d="M8 9l5 6 3 5-4 2-4-10z" fill="#96e3fa"/>
+      <path d="M13 15 14 4l3 10-1 5z" fill="#ffc0db"/>
+      <path d="m14 4 7 12-5 3 1-5z" fill="#e8ffff"/>
+      <path d="m16 19 12-7-5 7-5 3z" fill="#76caed"/>
+      <path d="M11 17l9-2-3 13z" fill="#fffaf1" stroke="#5b4679" stroke-width="1"/>
+      <path d="m16 19 4-4-3 12z" fill="#d3a7e5"/>
+      <path d="M5 5h1v2h2v1H6v2H5V8H3V7h2zM24 3h2v3h3v2h-3v3h-2V8h-3V6h3zM5 20h2v2h2v2H7v2H5v-2H3v-2h2zM26 23h2v2h-2z" fill="#fff28e"/>
+      <path d="M24 6h2v2h-2zM5 22h2v2H5z" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>

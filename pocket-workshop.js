@@ -115,8 +115,8 @@
       const color = a.colors[r];
       const focused = role == null || role === r;
       const fireReady = p.slot === s.heat;
-      const gold = p.locked ? '食材齐了' : s.tray[p.slot] === s.menu[s.cut] ? '按跳跃下料' : '选' + a.ingredients[s.menu[s.cut]];
-      const pink = !fireReady ? '调到' + a.flames[s.heat] : ready ? '按跳跃上菜' : s.cook ? '快煮好了' : '等金队下料';
+      const gold = p.locked ? '食材齐了' : s.tray[p.slot] === s.menu[s.cut] ? '按下锅' : '选' + a.ingredients[s.menu[s.cut]];
+      const pink = !fireReady ? '调到' + a.flames[s.heat] : ready ? '按上菜' : s.cook ? '快煮好了' : '等金队下料';
       const hint = s.served ? '完成' : p.message || (r ? pink : gold);
       const done = s.served || (r ? fireReady && ready : p.locked);
       const titleH = min(76, max(54, rowH * .28));
@@ -184,7 +184,7 @@
     const tx = xAt(s.target[0]), ty = yAt(s.target[1]);
     const lift = s.wait ? min(110, ty - top - radius) * (1 - s.wait / 56) : 0;
     backdrop(c, a, 1, h, usable);
-    status(c, a, s.served ? '夹到啦！' : gold.locked ? '粉队对准后按跳跃' : pink.locked ? '金队对准后按跳跃' : '对准金色光圈里的礼物',
+    status(c, a, s.served ? '夹到啦！' : gold.locked ? '粉队对准后按锁定' : pink.locked ? '金队对准后按锁定' : '对准金色光圈里的礼物',
            HUD + margin, header, s.served);
     frame(c, a, 27, top, 846, total, '#725682', '#241537b6');
     rect(c, x - 4, top + 7, 8, total - 13, gold.locked ? a.mint : a.colors[0]);
@@ -220,7 +220,7 @@
     for (let r = 0; r < 2; r++) {
       const p = s.players[r], ux = r ? 663 : 237;
       const aligned = p.slot === s.target[r];
-      const hint = p.message || (p.locked ? '已锁定' : aligned ? '按跳跃' : r ? '左升右降' : '左右选列');
+      const hint = p.message || (p.locked ? '已锁定' : aligned ? '按锁定' : r ? '升降选行' : '左右选列');
       const y0 = bottom + margin;
       const edge = role == null || role === r ? a.colors[r] : '#906f97';
       frame(c, a, ux - 207, y0, 414, footer, edge);
@@ -257,7 +257,7 @@
       const focused = role == null || role === r;
       heroAt(c, a, hero, r, r ? 699 : 200, center + portrait * .49, portrait, t);
       const title = r ? '粉队 · 下排' : '金队 · 上排';
-      const hint = s.preview ? '先看牌' : p.locked ? '已翻开' : '按跳跃翻牌';
+      const hint = s.preview ? '先看牌' : p.locked ? '已翻开' : '按翻牌';
       const textCenter = r ? 351 : 549;
       if (headSpace >= 142) {
         word(c, title, textCenter, center - 27, 41, a.colors[r]);

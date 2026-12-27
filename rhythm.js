@@ -3,9 +3,9 @@
 (() => {
   'use strict';
   const modes = [
-    {name:'星轨合奏',tip:'星星碰到光线时按一下跳跃，一颗一拍。',lesson:'先看星星往下落，碰到横线再点跳跃。连成一对的星星要各按一次。'},
+    {name:'星轨合奏',tip:'星星碰到光线时按一下跟拍，一颗一拍。',lesson:'先看星星往下落，碰到横线再点跟拍。连成一对的星星要各按一次。'},
     {name:'霓虹换轨',tip:'按左、右换轨。让光碟在音符落下时接住它。',lesson:'每次短按只移动一格。先移到音符正下方，再等它落到圆盘上。'},
-    {name:'回声传信',tip:'先听一遍，再按相同顺序回奏。中间的音符用跳跃。',lesson:'记住亮灯顺序。轮到你时，左灯按左、中灯按跳跃、右灯按右。每次按完要松开。'}
+    {name:'回声传信',tip:'先听一遍，再按相同顺序回奏。中间的音符按中灯。',lesson:'记住亮灯顺序。轮到你时，左灯按左、中间按中灯、右灯按右。每次按完要松开。'}
   ];
   const tones = [62,66,69,71,74,73,69,66,67,71,74,78,76,74,69,64];
   const colors=['#ffd36f','#ff9abb'];
@@ -62,7 +62,8 @@
       length:d<.43?3:d<.78?4:5,goal:round([9,10,6][mode]+[18,19,9][mode]*d),
       players:[player(),player()],turn:0,origin:122,used:[{},{}],duets:0};
   }
-  function windowSize(s){
+  function windowSize(s,r){
+    if(s.mode===0&&window.RelaySkills?.active(s,r))return 25;
     const easy=s.d<.17||s.frames>2040||s.superRoles?.some(Boolean);
     return easy?17:round(14-6*s.d);
   }
@@ -100,7 +101,7 @@
     }
     const tapped=dy===1?1:dir?(dx<0?0:2):-1;
     if(tapped<0||(s.mode===0&&tapped!==1))return;
-    const margin=windowSize(s);
+    const margin=windowSize(s,r);
     let best;
     visible(s,r,-margin,margin,(note,delta,key)=>{
       if(note.listen||s.used[r][key])return;
@@ -120,14 +121,15 @@
       s.origin+=b.length;s.turn++;
       for(const seen of s.used)for(const key in seen)if(+key<(s.turn-1)*64)delete seen[key];
     }
-    const margin=windowSize(s);
     for(let r=0;r<2;r++){
+      const margin=windowSize(s,r);
       const p=s.players[r], auto=s.superRoles?.[r];
       visible(s,r,-margin-1,11,(note,delta,key)=>{
         if(note.listen||s.used[r][key])return;
         if(auto&&delta>=0)p.lane=note.lane;
         // A phrase can begin on the last lane of the previous phrase.
-        const onLane=s.mode===1&&p.lane===note.lane&&(p.armed||s.frames-p.movedAt<180);
+        const allowance=window.RelaySkills?.active(s,r)?1:0;
+        const onLane=s.mode===1&&abs(p.lane-note.lane)<=allowance&&(p.armed||s.frames-p.movedAt<180);
         if(delta<=0&&(auto||onLane)){
           judge(s,r,key,note,delta,true);p.armed=false;
         }else if(delta< -margin)judge(s,r,key,note,delta,false);
@@ -224,16 +226,27 @@
         const aim=lane===p.lane&&s.mode===1;
         c.fillStyle=aim?color:'#271d4a';
         c.fillRect(laneX(lane)-60,542,120,60);
-        label(c,laneX(lane),573,['左',s.mode===1?'中':s.mode===0?'打拍':'跳','右'][lane],30,aim?ink:cream);
+        label(c,laneX(lane),573,['左',s.mode===1?'中':s.mode===0?'跟拍':'中灯','右'][lane],30,aim?ink:cream);
         c.fillStyle='#64558175';
       }
       c.fillStyle='#ffe9ca36';c.fillRect(x-255,478,510,48);
       c.fillStyle=color;c.fillRect(x-256,500,512,4+5*beat*beat);
+      const speed=s.d<.17?3.05:3.35+1.05*s.d;
+      const powered=window.RelaySkills?.active(s,r);
+      if(powered&&s.mode===0){
+        const top=502-speed*windowSize(s,r);
+        c.fillStyle=mint+'44';c.fillRect(x-59,top,118,540-top);
+        c.fillStyle=mint;c.fillRect(x-59,top,118,5);
+      }
       if(s.mode===1){
+        if(powered)for(const i of [p.lane-1,p.lane+1]){
+          if(i<0||i>2)continue;
+          c.beginPath();c.ellipse(laneX(i),502,49,14,0,0,2*PI);
+          c.strokeStyle=mint;c.lineWidth=4;c.stroke();
+        }
         c.beginPath();c.ellipse(laneX(p.display),502,53,15,0,0,2*PI);
         c.fillStyle=mint;c.fill();
       }
-      const speed=s.d<.17?3.05:3.35+1.05*s.d;
       visible(s,r,-14,110,(note,delta,key)=>{
         if(s.used[r][key]||delta*speed>302)return;
         if(echo&&!note.listen&&listening&&delta>16)return;
@@ -247,8 +260,8 @@
         const shown=b.notes[r].filter(note=>note.listen);
         shown.forEach((note,i)=>{
           const active=elapsed>=note.at&&elapsed<note.at+b.step;
-          const lit=active||s.d<.17&&elapsed>=note.at;
-          label(c,x+(i-(shown.length-1)/2)*64,217,lit?['◀','跳','▶'][note.lane]:'·',34,active?mint:cream);
+          const lit=active||s.d<.17&&elapsed>=note.at||window.RelaySkills?.active(s,r);
+          label(c,x+(i-(shown.length-1)/2)*64,217,lit?['◀','中','▶'][note.lane]:'·',34,active?mint:cream);
         });
       }
       if(s.frames-p.hit<31)label(c,x,342,p.feedback,43,p.judge>0?mint:'#ffabbb');
@@ -258,5 +271,5 @@
     }
     c.restore();
   }
-  window.Rhythm={modes,create,input,step,draw,sound,stop,block,visible};
+  window.Rhythm={modes,create,input,step,draw,sound,stop,block,visible,windowSize};
 })();

@@ -2,12 +2,12 @@
 (() => {
   'use strict';
   const modes = [
-    {name:'双人星厨店',tip:'金队左右选料，按跳跃切配。粉队左右调火，按跳跃上菜。',
-      lesson:'看上方订单。金队按顺序选好两样食材，每次按跳跃下锅。粉队可以先调火，锅开后按跳跃上菜。'},
-    {name:'月亮夹娃机',tip:'金队选列，粉队左升右降。对准亮起的礼物，各按一次跳跃。',
-      lesson:'看发光的玩偶。金队左右移动竖线，粉队用左键上移、右键下移横线。各自按跳跃锁定，就能把它夹出来。'},
-    {name:'双人翻翻乐',tip:'各管一排牌。左右选牌，跳跃翻开，找出相同的图案。',
-      lesson:'先记住图案。金队翻上排，粉队翻下排。左右选牌、按跳跃翻开。两人翻出相同的图，就一起收下。'}
+    {name:'双人星厨店',tip:'金队左右选料，按下锅。粉队左右调火，煮好后按上菜。',
+      lesson:'看上方订单。金队按顺序选好两样食材，每选一样按一次「下锅」。粉队可以先调火，锅开后按「上菜」。'},
+    {name:'月亮夹娃机',tip:'金队选列，粉队调高度。对准亮起的礼物，各按一次锁定。',
+      lesson:'看发光的玩偶。金队左右移动竖线，粉队按升、降移动横线，键盘用 ← 升、→ 降。两人各自按锁定就能夹出来。'},
+    {name:'双人翻翻乐',tip:'各管一排牌。左右选牌，按翻牌找出相同的图案。',
+      lesson:'先记住图案。金队翻上排，粉队翻下排。左右选牌，按「翻牌」揭开。两人翻出相同的图，就一起收下。'}
   ];
   const {min,max,round,sin,cos,PI}=Math;
   const colors=['#ffcd61','#ff9ab7'];
@@ -129,7 +129,7 @@
       p.repeat=dx!==0;
       change(s,r,dx);
     }
-    if((dy!==1&&dy!==2)||s.wait||s.preview||p.locked)return;
+    if(dy!==1||s.wait||s.preview||p.locked)return;
     if(s.mode===0)workKitchen(s,r,p);
     else if(s.mode===1) {
       if(p.slot!==s.target[r])return cue(s,p,r?'再调一下高度':'再找一下列');
@@ -166,12 +166,13 @@
     }
     for(let i=0;i<2;i++) {
       const p=s.players[i];
+      if(s.mode===0&&window.RelaySkills?.active(s,i))window.RelaySkills.tuneKitchen(s,i);
       if(p.cooldown)p.cooldown--;
       if(p.repeat&&p.dx&&!p.cooldown)change(s,i,p.dx);
       p.cursor+=(p.slot-p.cursor)*.28;
       if(p.until<=s.frames)p.message='';
     }
-    if(s.cook)s.cook--;
+    if(s.cook)s.cook=max(0,s.cook-(window.RelaySkills?.active(s,1)?4:1));
     if(s.preview)s.preview--;
     if(s.wait&&!--s.wait){
       if(s.served)s.round++;
@@ -270,7 +271,7 @@
     for(let r=0;r<2;r++) {
       const p=s.players[r],x=r?1139:301;
       avatar(c,r,x,500+4*sin(t*3+r),198);
-      const msg=p.message||(r?ready?'跳跃上菜':p.slot===s.heat?'火候刚好':'左右调火':s.cut===2?'食材齐了':'跳跃下料');
+      const msg=p.message||(r?ready?'按上菜':p.slot===s.heat?'火候刚好':'左右调火':s.cut===2?'食材齐了':'按下锅');
       panel(c,x-128,217,256,65,colors[r]);
       text(c,x,250,msg,30,p.locked||r&&p.slot===s.heat?mint:colors[r],237);
       const n=s.range[r],step=478/n;
@@ -323,7 +324,7 @@
     const cx=grid(s,0,s.target[0]),cy=grid(s,1,s.target[1]);
     const q=s.wait?1-s.wait/56:0;
     panel(c,306,113,828,71,'#90649e');
-    text(c,720,149,s.served?'夹到啦！':a.locked?'粉队对准后按跳跃':b.locked?'金队对准后按跳跃':'找出金色光圈里的礼物',34,s.served?mint:white);
+    text(c,720,149,s.served?'夹到啦！':a.locked?'粉队对准后按锁定':b.locked?'金队对准后按锁定':'找出金色光圈里的礼物',34,s.served?mint:white);
     box(c,328,210,785,407,'#180e34a8');
     for(let j=0;j<s.range[1];j++) {
       for(let i=0;i<s.range[0];i++) {
@@ -359,7 +360,7 @@
       const ux=r?1260:180;
       avatar(c,r,ux,492+sin(t*3+r)*4,160);
       const aligned=p.slot===s.target[r];
-      const prompt=p.locked?'已锁定':aligned?'按跳跃':r?'左升右降':'左右选列';
+      const prompt=p.locked?'已锁定':aligned?'按锁定':r?'←升 →降':'左右选列';
       panel(c,ux-114,523,228,63,colors[r]);
       text(c,ux,555,p.message||prompt,30,aligned?mint:colors[r],207);
       text(c,ux,274,r?'粉队 · 高度':'金队 · 方向',29,colors[r]);

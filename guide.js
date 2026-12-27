@@ -3,33 +3,33 @@
 (() => {
   'use strict';
 
-  const pages = ['入门', '接力', '机关', '守护者', '奖励'];
+  const pages = ['入门', '接力', '机关', '守护者', '奖励', '角色'];
   const groups = ['跑跳', '默契', '韵律', '工坊', '星海'];
   const artSheets = {
     supplies: [4, 4], charms: [3, 3], guardians: [3, 2],
-    heads: [3, 2], gear: [4, 9]
+    heads: [3, 2], gear: [4, 9], trinkets:[3,2]
   };
   // [section, sprite, controls, advanced hint]. The basic lesson is read
   // from the first actual appearance of this activity.
   const activities = [
     [0, 'supplies:0', '左右 · 跳跃', '低处的信可以直接接。高信靠近时起跳，留出落地再跳的时间。'],
-    [0, 'supplies:4', '按住跳跃', '松手后还有惯性。对准下一个光圈前，先用短按微调高度。'],
+    [0, 'supplies:4', '左右 · 按住上升', '松手后还有惯性。对准下一个光圈前，先用短按微调高度。'],
     [0, 'supplies:6', '左右 · 跳跃', '先盯落点再看果实。遇到横风，跟着地上的短线一起移动。'],
     [0, 'supplies:2', '左右跟随', '在星星下方等光条填满。光点会漂移，快满时也要跟上。'],
-    [0, 'supplies:9', '点按跳跃', '先看下一张票的高度。只有上下两条轨道，遇到同轨票就留在原地。'],
-    [0, 'charms:2', '左右 · 技能', '护盾持续约半秒。先跑到落点，再等星星快落到头顶时开盾。'],
+    [0, 'supplies:9', '左右 · 换轨', '先看下一张票的高度。只有上下两条轨道，遇到同轨票就留在原地。'],
+    [0, 'charms:2', '左右 · 举盾', '护盾持续约半秒。先跑到落点，再等星星快落到头顶时按举盾。'],
     [1, 'supplies:11', '左右对位', '对齐后松手等搭档。星星换位时重新按方向，别一直按住原来的方向。'],
-    [1, 'supplies:7', '左右 · 跳跃', '星球能撞墙反弹。看虚线尽头的星标，快接不到时，按跳跃让球拍暂时变宽。'],
-    [1, 'charms:8', '点按跳跃', '双心提示允许两人在同一拍内先后落锤。先看当前提示，再看右边的预告。'],
-    [2, 'charms:7', '点按跳跃', '星星快碰到横线时再按。连着两颗星要分两次按，每次都松开。'],
+    [1, 'supplies:7', '左右 · 加宽', '星球能撞墙反弹。看虚线尽头的星标，快接不到时，按「加宽」延长球拍。'],
+    [1, 'charms:8', '点按捶打', '双心提示允许两人在同一拍内先后落锤。先看当前提示，再看右边的预告。'],
+    [2, 'charms:7', '点按跟拍', '星星快碰到横线时再按。连着两颗星要分两次按，每次都松开。'],
     [2, 'supplies:13', '点按左右', '圆盘接住音符就能得分。跨两条轨道时，连续短按两次。'],
-    [2, 'supplies:1', '左 · 跳跃 · 右', '听的时候先把亮灯顺序念一遍。回奏时，中间那盏灯对应跳跃。'],
-    [3, 'gear:9', '左右 · 跳跃', '粉队可以提前调火。金队按订单逐样下锅，煮好后再由粉队上菜。'],
-    [3, 'supplies:5', '左右 · 跳跃', '竖线和横线要交在同一份礼物上。两人各自按跳跃确认，锁定后等搭档。'],
-    [3, 'supplies:15', '左右 · 跳跃', '记住自己的那排牌，先约好找哪个图案。已经配好的牌会被跳过。'],
-    [4, 'supplies:10', '左右 · 跳跃', '金队负责横移，粉队左升右降。飞进星环后停稳。雷云挡路时，任一人按跳跃开盾。'],
+    [2, 'supplies:1', '左 · 中灯 · 右', '听的时候先把亮灯顺序念一遍。回奏时，亮起「中」就按中灯。'],
+    [3, 'gear:9', '左右 · 下锅或上菜', '粉队可以提前调火。金队按订单逐样下锅，煮好后再由粉队上菜。'],
+    [3, 'supplies:5', '左右或升降 · 锁定', '竖线和横线要交在同一份礼物上。两人各自按锁定，先到的人等搭档。'],
+    [3, 'supplies:15', '左右 · 翻牌', '记住自己的那排牌，先约好找哪个图案。已经配好的牌会被跳过。'],
+    [4, 'supplies:10', '左右或升降 · 开盾', '金队负责横移，粉队负责升降。飞进星环后停稳。雷云挡路时，任一人按开盾。'],
     [4, 'supplies:7', '左右旋转', '等光点碰到本队的星标就松手。两边都对准并保持片刻，花朵才会打开。'],
-    [4, 'supplies:0', '左右 · 跳跃', '接信的人先移向发光的横条。接住以后换你寄，失手就请原来的持信人重发。']
+    [4, 'supplies:0', '左右 · 发信', '接信的人先移向发光的横条。接住以后换你寄，失手就请原来的持信人重发。']
   ];
 
   const obstacles = [
@@ -92,19 +92,29 @@
       '在平台关按住跳跃就能持续飞行，松开缓降。飞近信件会自动吸附，搭档也能更轻松地收信。守关时可吸星、挡攻击。',
       {keywords:'支援 能力 超级 飞行'});
 
+    if(window.Talents&&window.Wardrobe){
+      window.Wardrobe.list().forEach((name,hero)=>{
+        const skill=Talents.info(hero);
+        entry(5,name+' · '+skill.name,'heads:'+hero,skill.tip,{
+          controls:'冷却 '+skill.cooldown+' 秒',detail:'守护者战中，'+skill.battle,
+          keywords:'角色 天赋 技能 '+name+' '+skill.name+' '+skill.battle});
+      });
+    }
     activities.forEach(([group, art, controls, detail], mode) => {
       const practice = index(c => c.trial && c.mode === mode);
       if (practice < 0) return;
       const cfg=worlds[practice];
+      const power=window.RelaySkills?.info(mode,0),partner=window.RelaySkills?.info(mode,1);
+      const skillHelp=power?'「'+power.name+'」'+power.tip+(partner.name!==power.name?' 粉队「'+partner.name+'」'+partner.tip:''):'';
       entry(1, cfg.name, art, cfg.lesson || cfg.tip, {
-        group, practice, controls, detail, done:passed.has(practice),
+        group, practice, controls, detail,skillHelp, done:passed.has(practice),
         keywords:groups[group]+' '+cfg.tip
       });
     });
     for (const def of Object.values(window.Magic.definitions)) {
-      entry(2,def.name,'charms:'+def.icon,def.note,{
+      entry(2,def.name,def.icon>8?'trinkets:'+(def.icon-9):'charms:'+def.icon,def.note,{
         category:'magic',color:def.good?'mint':'rose',
-        controls:(def.good?'增益':'变身')+' · '+def.seconds+' 秒',
+        controls:(def.good?'增益':'负面')+' · '+def.seconds+' 秒',
         keywords:'道具 魔法 变身 障碍 '+(def.good?'收集 增益':'躲避 负面')
       });
     }
@@ -159,19 +169,19 @@
     const more = item.detail?'<details class="g-more"><summary>配合窍门</summary><p>'+esc(item.detail)+'</p></details>':'';
     return '<article class="g-card g-'+(item.color||'violet')+(item.photo?' g-memo':'')+(item.page===3?' g-boss':'')+'">'+
       art+'<div class="g-copy"><div class="g-card-head"><h4>'+esc(item.title)+'</h4>'+label+'</div>'+info+
-      '<p>'+esc(item.body)+'</p>'+tags+more+'</div>'+button+'</article>';
+      '<p>'+esc(item.body)+'</p>'+(item.skillHelp?'<p class="g-ability">'+esc(item.skillHelp)+'</p>':'')+tags+more+'</div>'+button+'</article>';
   }
 
   const fold=str=>String(str).toLowerCase().replace(/[\s·，。、]/g,'');
   function open(options) {
     const {container,practice,close,startChapter} = options;
     const entries=collect(options);
-    let page=0, group=-1;
+    let page=options.showHeroes?5:0, group=-1;
     const chapter=Number.isInteger(startChapter) && startChapter>=0 &&
       startChapter<(options.found?7:6)?startChapter:null;
     const app=document.createElement('div');
     app.className='g-root';
-    for(const key in artSheets) app.style.setProperty('--g-'+key,'url("'+asset(key+'.webp')+'")');
+    for(const key in artSheets) app.style.setProperty('--g-'+key,'url("'+asset(key+(key==='trinkets'?'.svg':'.webp'))+'")');
     app.style.setProperty('--g-cover','url("'+asset('post.webp')+'")');
     app.innerHTML='<header class="g-header">'+
       '<h2>'+icon('supplies:2','g-star')+'星光百科</h2>'+
@@ -197,7 +207,7 @@
       const list=entries.filter(item=>item.page===page);
       let html='';
       if(query){
-        const matches=entries.filter(item=>fold([pages[item.page],item.title,item.body,item.controls,item.detail,
+        const matches=entries.filter(item=>fold([pages[item.page],item.title,item.body,item.controls,item.detail,item.skillHelp,
           item.keywords,...(item.keys||[])].filter(Boolean).join(' ')).includes(query));
         html='<div class="g-found" role="status">找到 '+matches.length+' 条'+
           '<button type="button" data-g-clear>清除搜索</button></div>';
@@ -213,7 +223,7 @@
       } else if(page===1){
         html='<div class="g-filters" role="group" aria-label="接力类型">'+
           ['全部',...groups].map((s,i)=>'<button type="button" aria-pressed="'+(group===i-1)+'" data-g-group="'+(i-1)+'">'+esc(s)+'</button>').join('')+'</div>';
-        html+=note('可直接练习第一章的 18 种接力。练习不计入故事进度或奖励。');
+        html+=note('方向键负责移动。跳跃或主操作用 W / ↑，独立技能用 S / ↓。'+(practice?'练习不会改变故事进度。':'从首页或邮局打开百科即可练习。'));
         groups.forEach((title,i)=>{if(group===-1||group===i)html+=section(title,list.filter(item=>item.group===i));});
       } else if(page===2) {
         html+=section('星光道具',list.filter(item=>item.category==='magic'));
@@ -221,6 +231,9 @@
       } else if(page===3) {
         html+=note('各收两颗同色星星，按「发射」打出合击。先发射的人会替搭档挡一次攻击。');
         html+=section('六位守护者',list);
+      } else if(page===5){
+        html+=note('平台关和守护者战有独立天赋键。金队按 F，粉队按 /。联机可用任一套按键，接力则改用各自的玩法技能。');
+        html+=section('搭档天赋',list);
       } else {
         html+=section('旅程收藏',list.filter(item=>!item.photo));
         html+=note('每章全部通关，就能在明信片里翻看这一站的纪念画面。');

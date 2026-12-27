@@ -171,13 +171,13 @@
       oval(c, x, y - 13, 98, 94, 8, mint, tau * min(1, s.aligned / 11));
     }
     const status = s.stun ? '减速中' : s.wait ? '穿过星环！' : locked ? '稳住！' :
-      s.shield || assist ? '护盾中' : s.cooldown ? '护盾充能' : '跳跃开盾';
-    text(c, 450, 128, status, 34, s.stun ? pink : mint);
+      s.shield || assist ? '护盾中' : s.cooldown ? '护盾充能' : '按开盾';
+    text(c, 450, 128, status, 34, s.stun ? colors[1] : mint);
     if (s.cooldown) meter(c, 450, 154, 158, 1-s.cooldown/165, mint);
     const nearX = locked || abs(s.ship.x-s.target.x) < radius * .65;
     const nearY = locked || abs(s.ship.y-s.target.y) < radius * .55;
     const dx = s.ship.x < s.target.x ? '向右' : '向左';
-    const dy = s.ship.y < s.target.y ? '按右下降' : '按左上升';
+    const dy = s.ship.y < s.target.y ? '按降' : '按升';
     signal(c, 0, 225, h-48, s.superRoles[0] ? '自动' : nearX ? '停住' : dx, role, nearX);
     signal(c, 1, 675, h-48, s.superRoles[1] ? '自动' : nearY ? '停住' : dy, role, nearY);
   }
@@ -198,7 +198,7 @@
       for (let j = 0; j <= 50; j++) {
         const rad = -1.08 + 2.16 * j / 50;
         const [x,y] = point(rad);
-        const match = abs(rad - p.goal) <= Dream.tolerance(s);
+        const match = abs(rad - p.goal) <= Dream.tolerance(s, r);
         const w = match ? 8 : 5;
         box(c, x - w / 2, y - 3, w, j % 5 ? 5 : 10, match ? col : '#e5cdffa6');
       }
@@ -304,12 +304,12 @@
     } else {
       const owner=s.owner;
       const label=s.wait?(s.good?'接住啦！':'再寄一次！'):
-        (role===owner?'你':roleName(owner))+'按跳跃发信';
+        (role===owner?'你':roleName(owner))+'按发信';
       panel(c,216,middle-40,468,80,'#21183fe8',12);
       text(c,450,middle,label,38,s.wait?cream:colors[owner]);
     }
     const bottom=!b?'接到信后，两人交换任务。':
-      (role===receiver?'你':roleName(receiver))+'接信  ·  还剩 '+((b.span-b.age)/60).toFixed(1)+' 秒';
+      (role===receiver?'你':roleName(receiver))+'接信  ·  还剩 '+Dream.deliveryETA(s).toFixed(1)+' 秒';
     text(c,450,h-29,bottom,30,b?color:cream);
   }
 

@@ -99,8 +99,9 @@
       }
       for(const o of objs){
         const u=fx(o.x),v=floor-o.y*unitY;
-        if(o.tail)o.tail.forEach(([a,b],i)=>plate(c,fx(a)-i,floor-b*unitY-i,4+i*2,4+i*2,o.bad&&!o.perk?'#ff739ba6':'#9affedba'));
-        if(s.mode===3&&!s.superRoles[r]){
+        if(o.arc)Magic.trail(c,o.tail,(a,b)=>[fx(a),floor-b*unitY],team);
+        else if(o.tail)o.tail.forEach(([a,b],i)=>plate(c,fx(a)-i,floor-b*unitY-i,4+i*2,4+i*2,o.bad&&!o.perk?'#ff739ba6':'#9affedba'));
+        if(s.mode===3&&!s.superRoles[r]&&!o.arc&&!o.bad){
           const w=s.teaching?65:53;
           ellipse(c,u,floor-8,w,17,mint,4,'#65ffd73a');
           plate(c,u-w,floor-20,w*2,13,'#5a4b78');
@@ -126,7 +127,7 @@
       if(p.stun)c.globalAlpha=.74;
       hero(r,x,y,body,t,!!p.dx||s.mode===0,p.face,'',p.down?2:undefined,false,{air:p.y>0&&s.mode!==4,vy:-p.vy*60});
       c.globalAlpha=1;
-      if(p.pop)word(c,min(858,max(48,x+45)),max(row+81,y-body-28+p.pop-20),'+1',team,37);
+      if(p.pop)word(c,min(858,max(48,x+45)),max(row+81,y-body-28+p.pop-20),'+'+(p.gain||1),team,37);
       c.restore();
     });
   }
@@ -195,6 +196,7 @@
         Guardians.danger(c,{...a,x:0,y:0},t);c.restore();
       }
     }
+    window.Talents?.worldFx(c,s,(x,y)=>[X(x),Y(y)],body);
     const first=s.lead!==null&&!s.p[s.lead].sent;
     s.p.forEach((p,r)=>{
       const col=teams[r],st=s.stars[r],u=X(st.x),v=Y(st.y);
@@ -217,15 +219,19 @@
     });
     s.p.forEach((p,r)=>{
       const buddy=s.p[1-r],near=abs(p.x-buddy.x)<85&&abs(p.y-buddy.y)<72;
-      const x=max(37,min(863,X(p.x)+(near?(r?26:-26):0))),y=Y(p.y);
+      const x=Wardrobe.spacedX(X(p.x),Y(p.y),X(buddy.x),Y(buddy.y),r,body,44,856,900),y=Y(p.y);
       const col=teams[r];
       if(p.shield&&!p.sent||s.superRoles[r])ellipse(c,x,y-body*.48,body*.62,body*.7,mint,4);
-      c.save();if(p.invuln)c.globalAlpha=.62+.31*cos(t*20);
-      hero(r,x,y,body,t,abs(p.vx)>1,p.face,'',undefined,false,{air:p.y<628,vy:p.vy*60});
-      c.restore();
       const tag=p.hurt?'哎呀':p.sent?'已发射':first&&s.lead!==r&&p.charge===2?'等搭档':p.charge===2?'发射！':'';
       if(tag)word(c,max(75,min(825,x)),y-body*1.32-(near&&r?34:0),tag,p.hurt?'#ff92ab':p.sent?mint:col,31);
       else Guardians.star(c,x,y-body*1.24,13,col);
+    });
+    s.p.forEach((p,r)=>{
+      const b=s.p[1-r],y=Y(p.y);
+      const x=Wardrobe.spacedX(X(p.x),y,X(b.x),Y(b.y),r,body,44,856,900);
+      c.save();if(p.invuln)c.globalAlpha=.62+.31*cos(t*20);
+      hero(r,x,y,body,t,abs(p.vx)>1,p.face,'',undefined,false,{air:p.y<628,vy:p.vy*60});
+      c.restore();
     });
     c.restore();
     plate(c,0,bottom,900,h-bottom,ink);

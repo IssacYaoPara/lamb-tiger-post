@@ -3,6 +3,7 @@
 
   const endpoint = window.GAME_API || '/api/room';
   const storageKey = 'lamb-tiger.room.v3:' + endpoint;
+  const storage = () => window.TripStorage || window.sessionStorage;
   const transient = a => ['control', 'intent', 'tick', 'move'].includes(a.kind);
   const sample = a => a.kind === 'tick' || a.kind === 'intent';
   const neutral = a => (a.kind === 'intent' || a.kind === 'control') && !a.dx && !a.dy;
@@ -19,7 +20,7 @@
   function savedRoom() {
     let room = fallback;
     try {
-      room = JSON.parse(window.sessionStorage.getItem(storageKey)) || fallback;
+      room = JSON.parse(storage().getItem(storageKey)) || fallback;
     } catch {
       // Some in-app browsers make sessionStorage unavailable.
     }
@@ -28,10 +29,11 @@
 
   function remember(room) {
     // Never re-send a previously held direction when iOS reopens the tab.
-    fallback = room ? { code: room.code, token: room.token, queue: room.queue.filter(a => !transient(a)) } : null;
+    fallback = room ? { code: room.code, token: room.token, protocol: room.protocol,
+      role: room.role, both: room.both, queue: room.queue.filter(a => a.kind === 'look') } : null;
     try {
-      if (room) window.sessionStorage.setItem(storageKey, JSON.stringify(fallback));
-      else window.sessionStorage.removeItem(storageKey);
+      if (room) storage().setItem(storageKey, JSON.stringify(fallback));
+      else storage().removeItem(storageKey);
     } catch {
       // The current page can continue playing with the in-memory session.
     }
@@ -42,11 +44,12 @@
   }
 
   async function request(body, controller, leaving = false) {
-    const timeout = setTimeout(() => controller.abort(), leaving ? 2500 : body.action && transient(body.action) ? 1800 : 8500);
+    const timeout = setTimeout(() => controller.abort(), leaving || body.away ? 2500 :
+      body.action && transient(body.action) ? 1800 : body.op === 'sync' ? 4200 : 8500);
     try {
       const response = await fetch(endpoint, {
-        method: 'POST', signal: controller.signal, keepalive: leaving || !!(body.action && neutral(body.action)),
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, protocol: 3 }),
+        method: 'POST', signal: controller.signal, keepalive: leaving || !!body.away || !!(body.action && neutral(body.action)),
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ protocol: 4, ...body }),
         cache: 'no-store',
       });
       const data = await response.json();
@@ -71,19 +74,22 @@
 
   async function close(leave = true) {
     const previous = current?.token ? current : savedRoom();
+    if (!leave && current?.mounted) setAway(true);
     stop(current);
     if (!leave) return;
     remember(null);
     if (previous) {
       // Local shutdown is immediate even when the device is offline.
-      await request({ op: 'leave', code: previous.code, token: previous.token }, new AbortController(), true)
+      await request({ op: 'leave', protocol: previous.protocol || 3, code: previous.code, token: previous.token }, new AbortController(), true)
         .catch(() => {});
     }
   }
 
   function snapshot(room) {
-    const { code, role, both, online } = room;
-    return { code, role, both, online };
+    const { code, role, both } = room;
+    const waiting = room.away ? 'self' : room.failures ? 'network' :
+      room.phase || room.more ? 'sync' : !room.online ? 'peer' : undefined;
+    return { code, role, both, online: !waiting, waiting };
   }
 
   function notify(room, connection, error) {
@@ -107,16 +113,22 @@
   }
 
   function deliver(room, data) {
+    const previous = room.both;
     room.both = data.both;
+    if (previous !== room.both) remember(room);
     room.more = !!data.more;
-    room.online = data.online && !room.more;
+    room.online = !!data.online && !room.more;
     room.failures = 0;
-    notify(room, 'connected');
+    if (room.more && !room.phase) room.phase = 'hold';
+    if (!room.online) notify(room, 'connected');
     for (const event of data.events) {
       if (room !== current) return;
       if (event.kind !== 'tick') room.activeAt = Date.now();
       if (event.kind === 'reset' || event.kind === 'next') {
         room.queue = room.queue.filter(a => !transient(a));
+      }
+      if (event.kind === 'freeze' || event.kind === 'thaw') {
+        room.queue = room.queue.filter(a => a.kind === 'look');
       }
       room.callbacks.onEvent?.(event);
       room.revision = event.revision;
@@ -126,53 +138,64 @@
         if (!transient(event)) remember(room);
       }
     }
+    if (room !== current) return;
+    if (!room.more) {
+      if (room.phase === 'hold') room.phase = 'wake';
+      else if (room.phase === 'wake') room.phase = null;
+      if (!room.away && data.waiting === 'self' && !room.phase) room.phase = 'wake';
+    }
+    notify(room, 'connected');
   }
 
   function delay(room) {
     if (room.failures) return Math.min(5500, 350 * 2 ** Math.min(4, room.failures - 1));
-    if (room.more || room.queue.length) return 0;
-    if (document.hidden) return 3500;
+    if (room.more || room.phase || (room.online && room.queue.length)) return 0;
     if (!room.both) return 560;
+    if (!room.online) return 610;
     if (Date.now() - room.activeAt < 8500) return 62;
     return room.online ? 185 : 950;
   }
 
   function schedule(room, wait) {
-    if (room !== current || room.pending) return;
+    if (room !== current || room.pending || room.away || room.park) return;
     clearTimeout(room.timer);
     room.timer = setTimeout(() => poll(room), wait);
   }
 
   async function poll(room) {
-    if (room !== current || room.pending) return;
+    if (room !== current || room.pending || room.away || room.park) return;
     room.pending = true;
     room.controller = new AbortController();
     // A reconnect may happen many seconds later. Keep durable actions such
     // as a costume change, but never revive a stale walk or delayed jump.
     const now = Date.now();
     room.queue = room.queue.filter(a => !transient(a) || now - a.queuedAt <= 500);
-    const first = room.more ? undefined : room.queue[0];
-    room.preemptible = !room.more && (!first || sample(first));
+    const first = snapshot(room).online ? room.queue[0] : undefined;
+    room.preemptible = !room.more && !room.phase && (!first || sample(first));
     room.interrupted = false;
     try {
       // Only one request per player may be in flight. After network failure we
       // resend the same action ID, so the server can return its original echo.
       const data = await request({
-        op: 'sync', code: room.code, token: room.token, since: room.revision,
-        action: first,
+        op: 'sync', protocol: room.protocol, code: room.code, token: room.token, since: room.revision,
+        action: first, away: room.phase ? room.phase === 'hold' : undefined,
       }, room.controller);
       if (room !== current || room.interrupted) return;
       checkBatch(room, data);
       deliver(room, data);
     } catch (error) {
       if (room !== current || room.interrupted) return;
-      if (error.reason === 'gone' || error.reason === 'invalid') {
+      if (error.reason === 'gone') {
+        room.online = false;
         stop(room);
         remember(null);
         notify(room, 'gone', error);
         return;
       }
       room.failures++;
+      room.online = false;
+      room.phase = 'hold';
+      room.queue = room.queue.filter(a => a.kind === 'look');
       notify(room, 'reconnecting', error);
     } finally {
       room.preemptible = false;
@@ -186,11 +209,19 @@
     const room = {
       callbacks: callbacks || {}, revision: 0, lastAt: 0, pending: true,
       controller: new AbortController(), activeAt: Date.now(), failures: 0,
-      queue: Array.isArray(saved?.queue) ? saved.queue.filter(a => !transient(a)) : [],
+      protocol: saved ? saved.protocol || 3 : 4, away: !!document.hidden,
+      phase: saved ? 'hold' : null,
+      queue: Array.isArray(saved?.queue) ? saved.queue.filter(a => a.kind === 'look') : [],
     };
     current = room;
     try {
-      const data = await request(body, room.controller);
+      if (saved && [0,1].includes(saved.role)) {
+        Object.assign(room, { role: saved.role, code: saved.code, token: saved.token,
+          both: !!saved.both, online: false, pending: false, mounted: true });
+        schedule(room, 0);
+        return snapshot(room);
+      }
+      const data = await request({ ...body, protocol: room.protocol, away: saved ? true : undefined }, room.controller);
       if (room !== current) throw problem('已取消连接。', 'cancelled');
       Object.assign(room, {
         code: data.code, role: data.role, both: data.both, online: data.online && !data.more,
@@ -205,9 +236,11 @@
       // Let the game mount the board before replaying an existing session.
       room.timer = setTimeout(() => {
         if (room !== current) return;
+        room.mounted = true;
         deliver(room, data);
         room.pending = false;
-        schedule(room, room.more || room.queue.length ? 0 : 100);
+        if (room.away) park(room);
+        else schedule(room, room.more || room.queue.length || room.phase ? 0 : 100);
       }, 0);
       return snapshot(room);
     } catch (error) {
@@ -220,7 +253,7 @@
 
   function send(action) {
     const room = current;
-    if (!room?.both || !action || room.more) return false;
+    if (!room?.both || !action || !snapshot(room).online) return false;
     const { kind, level, dx = 0, dy = 0 } = action;
     if (!Number.isInteger(level) || level < 0 || level > 999) return false;
     if (!Number.isInteger(dx) || !Number.isInteger(dy)) return false;
@@ -258,19 +291,51 @@
     return true;
   }
 
-  function wake() {
-    if (current && !document.hidden) schedule(current, 0);
+  function park(room) {
+    if (room.park || !room.mounted) return;
+    clearTimeout(room.timer);
+    room.interrupted = true;
+    room.controller?.abort();
+    // iOS may suspend timers immediately on pagehide. Start keepalive fetch
+    // synchronously here, and serialize the return handshake behind it.
+    room.park = request({
+      op:'sync', protocol:room.protocol, code:room.code, token:room.token, since:room.revision, away:true,
+    }, new AbortController()).catch(() => {}).finally(() => {
+      room.park = null;
+      if (current === room && !room.away) schedule(room, 0);
+    });
   }
-  function suspend() {
-    if (!current) return;
-    current.queue = current.queue.filter(a => !transient(a) || neutral(a));
-    if (current.queue.length) schedule(current, 0);
+
+  function setAway(value) {
+    const room = current;
+    if (!room) return;
+    if (room.away === !!value) {
+      if (!value && room.failures) retry();
+      return;
+    }
+    room.away = !!value;
+    room.online = false;
+    room.failures = 0;
+    room.phase = 'hold';
+    room.queue = room.queue.filter(a => a.kind === 'look');
+    if (!room.mounted) return;
+    notify(room, 'connected');
+    if (room.away) park(room);
+    else schedule(room, 0);
   }
-  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : wake());
-  window.addEventListener('pagehide', suspend);
-  window.addEventListener('blur', suspend);
-  window.addEventListener('online', wake);
-  window.addEventListener('pageshow', wake);
+
+  function retry() {
+    const room = current;
+    if (!room || room.away || !room.mounted) return false;
+    room.failures = 0;
+    if (room.pending && !room.park && !room.online) {
+      room.interrupted = true;
+      room.controller?.abort();
+      room.phase = 'hold';
+    }
+    schedule(room, 0);
+    return true;
+  }
 
   window.CoopNet = {
     create: (role, callbacks) => open({ op: 'create', role }, callbacks),
@@ -287,7 +352,6 @@
       return open({ op: 'sync', code: saved.code, token: saved.token, since: 0 }, callbacks, saved);
     },
     hasSession: () => !!savedRoom(),
-    close,
-    send,
+    close, send, setAway, retry,
   };
 })();

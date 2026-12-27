@@ -4,8 +4,8 @@
   'use strict';
   const modes = [
     {name:'星座对暗号', tip:'左右移动到同色星星，换星时先松手再移动。'},
-    {name:'星球接力', tip:'金队守下，粉队守上。左右追落点，跳跃加宽球拍。'},
-    {name:'合力打年糕', tip:'轮到你时按一下跳跃。两颗心一起亮时，两人各按一次。'},
+    {name:'星球接力', tip:'金队守下，粉队守上。左右追落点，按「加宽」延长球拍。'},
+    {name:'合力打年糕', tip:'轮到你时按一下捶打。两颗心一起亮时，两人各按一次。'},
   ];
   const {min,max,round,abs,sin,cos,PI} = Math;
   const tau = PI*2;
@@ -47,7 +47,7 @@
       p.cursor += (p.slot-p.cursor)*.26;
     }
     if (!s.players.every(p=>p.slot===p.target)) {
-      s.search++;
+      if(!window.RelaySkills?.shared(s))s.search++;
       if(s.difficulty>.48 && s.frames<2040 && s.search>=s.limit) {
         // A ready partner keeps their star. The missing one travels another slot.
         for(const p of s.players)if(p.slot!==p.target){
@@ -59,7 +59,8 @@
       }
       return;
     }
-    if (++s.hold===51) {
+    s.hold+=window.RelaySkills?.shared(s)?2:1;
+    if (s.hold>=51) {
       s.score[0]++;
       s.score[1]++;
       s.wait=36;
@@ -101,7 +102,8 @@
       p.x=bounded(p.x+p.dx*12,left+60,right-60);
     }
     const b=s.ball;
-    if (++b.age<b.span) return;
+    b.age+=window.RelaySkills?.shared(s) ? .54 : 1;
+    if (b.age<b.span) return;
     const hit=ballAt(s,b.span);
     const p=s.players[b.role];
     const success=abs(hit.x-p.x)<=paddleWidth(s,p)/2+14;
@@ -123,8 +125,10 @@
     // Register a completed note on simulation tick, alongside its outer HUD event.
     if (s.pending) {
       for (let i=0;i<2;i++) if (s.pending&(1<<i)) s.score[i]++;
+      window.RelaySkills?.endShared(s);
       s.pending=0;
     }
+    if (s.hit!==s.cues[0]&&window.RelaySkills?.shared(s)) return;
     if (++s.phase<s.beat) return;
     if(s.frames>=2040)s.beat=105;
     s.phase=0;
@@ -186,7 +190,7 @@
       p.armed=true;
       select(s,p);
     }
-    if (dy!==1 && dy!==2) return;
+    if (dy!==1) return;
     if (s.mode===1 && p.cooldown===0) {
       p.boost=79;
       p.cooldown=137;
@@ -422,7 +426,7 @@
       mallet(c,role,angle);
       if(aim){
         plate(c,x-72,292,144,61,ink,10);
-        sign(c,x,323,'跳跃',32,colors[role]);
+        sign(c,x,323,'捶打',32,colors[role]);
         pixel(c,heart,x,265+sin(t*6)*6,7,colors[role]);
       } else if(s.hit&(1<<role))sign(c,x,325,'好！',36,mint);
       if(strike && p.good)shine(c,x,393,13*k,cream);
