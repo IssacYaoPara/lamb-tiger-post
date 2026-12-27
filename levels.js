@@ -14,20 +14,19 @@
     ...layout
   });
   const levels=[
-    stage('云端来信','北京 · 黄昏','分头取信，踩亮同色开关，去云端相遇。',{
-      spawn:[pos(82,623),pos(1358,623)],
+    stage('云端来信','北京 · 黄昏','跑向中间，拿自己的信，跳上踏板后一起进门。',{
+      lesson:'按住左右移动，点一下跳跃。小老虎拿金信，小羊拿粉信。',
+      spawn:[pos(90,628),pos(1350,628)],stack:false,
       platforms:[
-        slab(0,623,252),slab(1188,623,252),
-        slab(252,515,151),slab(1037,515,151),
-        slab(90,410,128),slab(1222,410,128),
-        bridge(445,413,130,'moon'),bridge(865,413,130,'sun'),
-        slab(625,314,190)
+        slab(0,628,1440),slab(285,536,256),slab(899,536,256),
+        bridge(541,458,112,'moon'),bridge(787,458,112,'sun'),slab(653,458,134)
       ],
-      letters:[letter(139,355,0),letter(1301,355,1)],
-      pads:[pad(331,515,0,'sun'),pad(1109,515,1,'moon')],
-      goal:gate(720,314)
+      letters:[letter(215,579,0),letter(1225,579,1)],
+      pads:[pad(417,536,0,'sun'),pad(1023,536,1,'moon')],
+      requiredGroups:['moon','sun'],goal:gate(720,458)
     }),
     stage('潮汐灯塔','秦皇岛 · 海岸','潮水会淹没低处。等浪退下，再搭渡船。',{
+      lesson:'站在船上会跟着走。小羊去低礁开桥，小老虎守好中央的旗子。',
       spawn:[pos(52,473),pos(125,473)],
       platforms:[
         slab(0,473,179),slab(259,559,103),lift(493,451,118,66,18,4.1),
@@ -36,11 +35,12 @@
       ],
       water:{base:631,amp:104,period:6,phase:1.4},
       letters:[letter(312,508,0),letter(1108,504,1)],
-      pads:[pad(1104,552,1,'shell')],
-      checkpoints:[pos(778,371)],
+      pads:[pad(1104,552,1,'shell'),pad(802,371,0,'beacon')],
+      checkpoints:[{x:742,y:371,respawn:pos(778,371)}],requiredGroups:['beacon','shell'],
       goal:gate(1350,225)
     }),
     stage('蜜桔弹跳场','台州 · 山坡','踩蘑菇弹起。小老虎踩亮山顶的开关，接通果园出口。',{
+      lesson:'蘑菇会自动弹起。踩上裂纹木板后，趁它还在赶快起跳。',
       spawn:[pos(54,634),pos(129,634)],
       platforms:[
         slab(0,634,200),slab(231,580,98,'bounce'),slab(403,378,155),
@@ -54,6 +54,7 @@
       checkpoints:[{x:736,y:219,respawn:pos(787,219)}],goal:gate(1341,247)
     }),
     stage('月光摆渡','科尔赛湖 · 星夜','金桥靠伙伴压住，过桥后点亮粉色返程桥。',{
+      lesson:'先让小老虎守住金灯，小羊点亮粉灯后他才能安全离开。',
       spawn:[pos(113,608),pos(45,608)],
       platforms:[
         slab(0,608,210),slab(268,504,111),
@@ -66,6 +67,7 @@
       goal:gate(1353,211)
     }),
     stage('雪线之上','西藏 · 日照金山','乘上风柱。小羊在第二段冰面点亮开关，接通山顶。',{
+      lesson:'风柱里先松手上升，再往外走。冰面上要提前松开方向。',
       spawn:[pos(62,623),pos(148,623)],
       platforms:[
         slab(0,623,243),slab(366,309,158,'ice'),slab(628,376,119,'crumble'),
@@ -77,6 +79,7 @@
       goal:gate(1354,216)
     }),
     stage('灯火相拥','北京 · 雪夜','踩亮两盏灯。回程在空中冲刺或飘浮，越过大缺口。',{
+      lesson:'等升降台快到低处再出发。站稳后让它带你接近屋顶。',
       spawn:[pos(64,614),pos(1376,614)],
       platforms:[
         slab(0,614,149),slab(1291,614,149),

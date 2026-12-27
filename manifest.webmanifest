@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "星光邮局",
+  "short_name": "星光邮局",
+  "description": "小羊和小老虎的双人冒险。各自收信，互相开路，一起到终点见面。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#17143b",
+  "theme_color": "#17143b",
+  "icons": [
+    { "src": "art/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "art/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "art/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

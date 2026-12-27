@@ -2,7 +2,10 @@
   'use strict';
 
   const endpoint = window.GAME_API || '/api/room';
-  const storageKey = 'lamb-tiger.room.v1:' + endpoint;
+  const storageKey = 'lamb-tiger.room.v3:' + endpoint;
+  const transient = a => ['control', 'intent', 'tick', 'move'].includes(a.kind);
+  const sample = a => a.kind === 'tick' || a.kind === 'intent';
+  const neutral = a => (a.kind === 'intent' || a.kind === 'control') && !a.dx && !a.dy;
   const validKey = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
   const validCode = code => typeof code === 'string' && /^[1-9][0-9]{6}$/.test(code);
   let current = null;
@@ -24,7 +27,8 @@
   }
 
   function remember(room) {
-    fallback = room ? { code: room.code, token: room.token, queue: room.queue } : null;
+    // Never re-send a previously held direction when iOS reopens the tab.
+    fallback = room ? { code: room.code, token: room.token, queue: room.queue.filter(a => !transient(a)) } : null;
     try {
       if (room) window.sessionStorage.setItem(storageKey, JSON.stringify(fallback));
       else window.sessionStorage.removeItem(storageKey);
@@ -38,11 +42,11 @@
   }
 
   async function request(body, controller, leaving = false) {
-    const timeout = setTimeout(() => controller.abort(), leaving ? 2500 : 8500);
+    const timeout = setTimeout(() => controller.abort(), leaving ? 2500 : body.action && transient(body.action) ? 1800 : 8500);
     try {
       const response = await fetch(endpoint, {
-        method: 'POST', signal: controller.signal, keepalive: leaving,
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        method: 'POST', signal: controller.signal, keepalive: leaving || !!(body.action && neutral(body.action)),
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, protocol: 3 }),
         cache: 'no-store',
       });
       const data = await response.json();
@@ -111,12 +115,15 @@
     for (const event of data.events) {
       if (room !== current) return;
       if (event.kind !== 'tick') room.activeAt = Date.now();
+      if (event.kind === 'reset' || event.kind === 'next') {
+        room.queue = room.queue.filter(a => !transient(a));
+      }
       room.callbacks.onEvent?.(event);
       room.revision = event.revision;
       room.lastAt = event.at;
       if (event.role === room.role && room.queue[0]?.id === event.id) {
         room.queue.shift();
-        remember(room);
+        if (!transient(event)) remember(room);
       }
     }
   }
@@ -140,14 +147,19 @@
     if (room !== current || room.pending) return;
     room.pending = true;
     room.controller = new AbortController();
-    room.preemptible = !room.more && (!room.queue.length || room.queue[0].kind === 'tick');
+    // A reconnect may happen many seconds later. Keep durable actions such
+    // as a costume change, but never revive a stale walk or delayed jump.
+    const now = Date.now();
+    room.queue = room.queue.filter(a => !transient(a) || now - a.queuedAt <= 500);
+    const first = room.more ? undefined : room.queue[0];
+    room.preemptible = !room.more && (!first || sample(first));
     room.interrupted = false;
     try {
       // Only one request per player may be in flight. After network failure we
       // resend the same action ID, so the server can return its original echo.
       const data = await request({
         op: 'sync', code: room.code, token: room.token, since: room.revision,
-        action: room.more ? undefined : room.queue[0],
+        action: first,
       }, room.controller);
       if (room !== current || room.interrupted) return;
       checkBatch(room, data);
@@ -174,7 +186,7 @@
     const room = {
       callbacks: callbacks || {}, revision: 0, lastAt: 0, pending: true,
       controller: new AbortController(), activeAt: Date.now(), failures: 0,
-      queue: Array.isArray(saved?.queue) ? saved.queue : [],
+      queue: Array.isArray(saved?.queue) ? saved.queue.filter(a => !transient(a)) : [],
     };
     current = room;
     try {
@@ -212,37 +224,51 @@
     const { kind, level, dx = 0, dy = 0 } = action;
     if (!Number.isInteger(level) || level < 0 || level > 999) return false;
     if (!Number.isInteger(dx) || !Number.isInteger(dy)) return false;
-    if (kind === 'control') {
+    if (kind === 'look') {
+      if (dx < 0 || dx > 999999 || dy !== 0) return false;
+    } else if (kind === 'intent') {
+      if (Math.abs(dx) > 1 || dy < 0 || dy > 3) return false;
+    } else if (kind === 'control') {
       if (Math.abs(dx) > 1 || dy < -1 || dy > 3) return false;
     } else if (kind === 'move') {
       if (Math.abs(dx) + Math.abs(dy) !== 1) return false;
     } else if (!['ping', 'next', 'reset', 'tick'].includes(kind) || dx !== 0 || dy !== 0) {
       return false;
     }
-    if (kind === 'tick' && (room.queue.length || room.failures)) return false;
+    const stop = kind === 'intent' && !dx && !dy;
+    if (sample(action) && !stop && (room.queue.length || room.failures)) return false;
+    if (kind === 'intent' && !stop && document.hidden) return false;
+    if (stop) room.queue = room.queue.filter(a => !sample(a));
     // An in-flight empty read or optional clock sample need not hold up a
     // directional input. Its response can be recovered by the next cursor.
-    if (kind === 'control') {
+    if (kind === 'control' || kind === 'intent' || kind === 'reset' || kind === 'next') {
       if (room.preemptible && !room.interrupted) {
         room.interrupted = true;
         room.controller.abort();
       }
-      if (room.queue[0]?.kind === 'tick') room.queue.shift();
+      if (room.queue.length && sample(room.queue[0])) room.queue.shift();
     }
     // Reserve space for a key-up even during a temporary network stall.
-    const release = kind === 'control' && (dy === -1 || dy === 3 || (dx === 0 && dy === 0));
+    const release = stop || (kind === 'control' && (dy === -1 || dy === 3 || (dx === 0 && dy === 0)));
     if (room.queue.length >= (release ? 35 : 32)) return false;
-    room.queue.push({ id: randomId(), kind, level, dx, dy });
+    room.queue.push({ id: randomId(), kind, level, dx, dy, queuedAt: Date.now() });
     if (kind !== 'tick') room.activeAt = Date.now();
-    remember(room);
-    if (!room.failures) schedule(room, 0);
+    if (!transient(action)) remember(room);
+    if (!room.failures || stop) schedule(room, 0);
     return true;
   }
 
   function wake() {
     if (current && !document.hidden) schedule(current, 0);
   }
-  document.addEventListener('visibilitychange', wake);
+  function suspend() {
+    if (!current) return;
+    current.queue = current.queue.filter(a => !transient(a) || neutral(a));
+    if (current.queue.length) schedule(current, 0);
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : wake());
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('blur', suspend);
   window.addEventListener('online', wake);
   window.addEventListener('pageshow', wake);
 

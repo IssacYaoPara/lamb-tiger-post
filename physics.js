@@ -47,7 +47,22 @@
   }
 
   function hazards(s, cfg) {
-    return (cfg.spikes || []).map(h => movingBox(h, s.frames * DT));
+    return (cfg.spikes || []).filter(h => !s.groups[h.offGroup] && !s.groups[h.safeGroup])
+      .map(h => movingBox(h, s.frames * DT));
+  }
+
+  function letters(s, cfg) {
+    return (cfg.letters || []).map(l => l.move ? movingBox(l, s.frames * DT) : l);
+  }
+
+  function orbs(s, cfg) {
+    const visible = [];
+    (cfg.orbs || []).forEach((orb,i) => {
+      if (s.frames < s.orbReady[i]) return;
+      const {x,y} = movingBox(orb,s.frames*DT);
+      visible.push({...orb, x, y, r:orb.r ?? 20, index:i});
+    });
+    return visible;
   }
 
   function winds(s, cfg) {
@@ -91,9 +106,9 @@
       x: start.x, y: floor === -1 ? start.y : surfaces[floor].y,
       vx: 0, vy: 0, face: role === 0 ? 1 : -1, dx: 0, drift: 0,
       grounded: floor !== -1, platform: floor,
-      coyote: floor !== -1 ? 7 : 0, buffer: 0, short: false,
+      coyote: floor !== -1 ? 7 : 0, buffer: 0,
       dash: 0, cooldown: 0, hover: HOVER, hovering: false, special: false,
-      invuln: 0, deaths: 0, bounce: 0, checkpoint: -1
+      invuln: 0, deaths: 0, bounce: 0, checkpoint: -1, flying: false, lift: false
     };
   }
 
@@ -112,7 +127,8 @@
       const pressed = together ? ids.every(i => s.pressed[i]) : ids.some(i => s.pressed[i]);
       if (pressed) {
         const latch = ids.some(i => pads[i].latch);
-        s.grace[key] = latch ? -1 : Math.round(60 * Math.max(...ids.map(i => pads[i].grace ?? .4)));
+        const bonus = s.superRoles?.some(Boolean) ? 1.45 : 0;
+        s.grace[key] = latch ? -1 : Math.round(60 * (bonus + Math.max(...ids.map(i => pads[i].grace ?? .4))));
       } else if (s.grace[key] > 0) {
         s.grace[key]--;
       }
@@ -123,10 +139,12 @@
   function create(cfg) {
     const s = {
       frames: 0, running: true, won: false, ready: false, deaths: 0, checkpoint: -1,
+      superRoles: cfg.superRoles?.slice() || [false,false],
       respawn: cfg.spawn.map(({x, y}) => ({x, y})),
       collected: (cfg.letters || []).map(() => false),
       groups: {}, grace: {}, pressed: [], atGoal: [false, false],
-      crumble: cfg.platforms.map(() => -1)
+      crumble: cfg.platforms.map(() => -1),
+      orbReady: (cfg.orbs || []).map(() => 0)
     };
     const surfaces = platforms(s, cfg);
     s.p = s.respawn.map((point, role) => courier(point, role, surfaces));
@@ -138,11 +156,10 @@
     if (s.won || (role !== 0 && role !== 1)) return;
     const p = s.p[role];
     if (dx === -1 || dx === 0 || dx === 1) p.dx = dx;
-    if (dy === 1) {
-      p.buffer = 8;
-      p.short = false;
-    } else if (dy === -1) {
-      p.short = true;
+    if (dy === 1 || dy === -1) {
+      if (dy === 1) window.Magic?.press(s, role);
+      if (s.superRoles?.[role]) p.lift = dy === 1;
+      else if (dy === 1) p.buffer = s.superRoles?.[1-role] ? 13 : 8;
     } else if (dy === 2 && !p.special) {
       p.special = true;
       if (role === 0 && !p.cooldown) {
@@ -162,6 +179,8 @@
 
   function move(s, cfg, role, before, after, zones, oldLamb) {
     const p = s.p[role];
+    const powered = s.superRoles?.[role];
+    const coyote = s.superRoles?.[1-role] ? 14 : 7;
     const rider = role === 0 && cfg.stack !== false;
     const sheep = rider && rideSurface(s.p[1]);
     const prev = p.platform === PARTNER ? oldLamb : before[p.platform];
@@ -173,7 +192,7 @@
     if (p.grounded && floor?.active && prev?.active) {
       p.x += floor.x - prev.x;
       p.y = floor.y;
-      p.coyote = 7;
+      p.coyote = coyote;
     } else {
       p.grounded = false;
       if (p.coyote) p.coyote--;
@@ -186,7 +205,6 @@
       p.grounded = false;
     }
     if (p.buffer) p.buffer--;
-    if (p.short && !p.bounce && p.vy < -330) p.vy = -330;
 
     let ax = 0, ay = 0;
     for (const zone of zones) {
@@ -197,7 +215,16 @@
     }
     p.drift = p.drift * .94 + ax * DT;
     p.hovering = false;
-    if (p.dash) {
+    if (powered) {
+      if (p.dx) p.face = p.dx;
+      p.drift = 0;
+      p.vx = p.dash ? p.face * 710 : p.dx * 380;
+      if (p.dash) p.dash--;
+      p.x += p.vx * DT;
+      p.vy = p.lift ? -396 : Math.min(285, Math.max(0,p.vy)+23);
+      p.y += p.vy * DT;
+      p.y = Math.min(p.y,(cfg.height||720)-24);
+    } else if (p.dash) {
       p.dash--;
       p.vx = p.face * SPEED;
       p.x += p.face * 710 * DT;
@@ -205,7 +232,7 @@
     } else {
       if (p.dx) p.face = p.dx;
       const ice = p.grounded && floor?.type === 'ice';
-      const accel = ice ? (p.dx ? 830 : 285) : (p.grounded ? 2600 : 1840);
+      const accel = ice ? (p.dx ? 980 : 1460) : (p.grounded ? 2600 : 1840);
       p.vx += clamp(p.dx * SPEED - p.vx, -accel * DT, accel * DT);
       p.x += (p.vx + p.drift) * DT;
       let nextVy = clamp(p.vy + (GRAVITY + ay) * DT, -1060, 920);
@@ -247,20 +274,20 @@
     };
     after.forEach((r, i) => test(r, before[i], i));
     if (rider && sheep.active && oldLamb.active) test(sheep, oldLamb, PARTNER);
+    p.flying = !!powered && !landing;
     if (!landing) return;
     p.y = landing.y;
     p.hover = HOVER;
     p.hovering = false;
-    if (landing.type === 'bounce') {
+    if (landing.type === 'bounce' && !powered) {
       p.vy = -(landing.impulse ?? BOUNCE);
       p.coyote = 0;
-      p.short = false;
       p.dash = 0;
       p.bounce = 29;
       p.platform = -1;
     } else {
       p.grounded = true;
-      p.coyote = 7;
+      p.coyote = coyote;
       p.vy = 0;
       if (landing.type === 'crumble' && s.crumble[p.platform] < 0) s.crumble[p.platform] = s.frames;
     }
@@ -270,6 +297,8 @@
     if (s.won || !s.running) return s;
     const before = platforms(s, cfg);
     s.frames++;
+    const magic = window.Magic;
+    magic?.update(s);
     for (let i = 0; i < s.crumble.length; i++) {
       if (s.crumble[i] < 0) continue;
       const platform = cfg.platforms[i];
@@ -282,12 +311,17 @@
     move(s, cfg, 1, before, after, zones, oldLamb);
     move(s, cfg, 0, before, after, zones, oldLamb);
     const danger = hazards(s, cfg);
+    const mail = letters(s, cfg);
+    const pickups = magic ? orbs(s,cfg) : [];
     const tide = waterY(s, cfg);
     const flags = cfg.checkpoints || [];
     for (let role = 0; role < s.p.length; role++) {
       const p = s.p[role];
       const fell = p.y > (cfg.height || 720) + 66;
-      if (fell || (!p.invuln && (p.y > tide + 4 || danger.some(h => overlap(p, h))))) {
+      const powered = s.superRoles?.[role];
+      const dangerHit = !powered && !fell && !p.invuln && (p.y > tide + 4 || danger.some(h => overlap(p, h)));
+      if (dangerHit && magic?.protect(s,role)) p.invuln=90;
+      if (fell || (dangerHit && !p.invuln)) {
         const respawn = courier(s.respawn[role], role, after);
         respawn.deaths = p.deaths + 1;
         respawn.checkpoint = p.checkpoint;
@@ -311,10 +345,23 @@
           s.respawn[role] = {x: point.x, y: point.y};
         }
       }
-      (cfg.letters || []).forEach((letter, i) => {
-        if ((letter.role == null || letter.role === role) &&
-            Math.abs(p.x - letter.x) < 36 && Math.abs(p.y - HEIGHT / 2 - letter.y) < 44) {
+      for (const orb of pickups) {
+        if (powered || p.invuln || s.frames < s.orbReady[orb.index]) continue;
+        const dx = Math.max(0, Math.abs(p.x-orb.x)-HALF);
+        const dy = Math.max(0, Math.abs(p.y-HEIGHT/2-orb.y)-HEIGHT/2);
+        if (dx*dx + dy*dy <= orb.r*orb.r) {
+          s.orbReady[orb.index] = s.frames + 660;
+          magic.hit(s,role,orb.type);
+          break;
+        }
+      }
+      const bonus = s.superRoles?.[1-role] ? 22 : 0;
+      const reach = powered ? 205 : bonus + (magic?.reach(s,role) ?? 0);
+      mail.forEach((letter, i) => {
+        if (!s.collected[i] && (letter.role == null || letter.role === role) &&
+            Math.abs(p.x - letter.x) < 36+reach && Math.abs(p.y - HEIGHT / 2 - letter.y) < 44+reach) {
           s.collected[i] = true;
+          magic?.help(s,role);
         }
       });
       s.atGoal[role] = !!cfg.goal && overlap(p, cfg.goal);
@@ -328,5 +375,5 @@
     return s;
   }
 
-  window.Physics = {create, input, step, platforms, hazards, winds, waterY};
+  window.Physics = {create, input, step, platforms, hazards, winds, waterY, letters, orbs};
 })();

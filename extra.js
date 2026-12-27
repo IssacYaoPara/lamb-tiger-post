@@ -3,13 +3,13 @@
 (() => {
   'use strict';
   const modes = [
-    {name:'星座对暗号', tip:'左右移动到各自发光的星星，等搭档一起点亮。'},
-    {name:'星球接力', tip:'左右接住星球。小羊守上方，小老虎守下方，按跳跃放宽球拍。'},
+    {name:'星座对暗号', tip:'左右移动到同色星星，换星时先松手再移动。'},
+    {name:'星球接力', tip:'金队守下，粉队守上。左右追落点，跳跃加宽球拍。'},
     {name:'合力打年糕', tip:'轮到你时按一下跳跃。两颗心一起亮时，两人各按一次。'},
   ];
   const {min,max,round,abs,sin,cos,PI} = Math;
   const tau = PI*2;
-  const roleNames = ['小老虎','小羊'];
+  const roleNames = ['金队','粉队'];
   const colors = ['#ffca63','#ff9fbc'];
   const ink = '#241735';
   const cream = '#fff2ce';
@@ -24,6 +24,7 @@
   function nextStars(s) {
     s.hold=0;
     s.wait=0;
+    s.search=0;
     for (const p of s.players) {
       p.target=(p.slot+1+random(s,s.lanes-1))%s.lanes;
       p.repeat=0;
@@ -45,7 +46,19 @@
       if (p.repeat===0) select(s,p);
       p.cursor += (p.slot-p.cursor)*.26;
     }
-    if (!s.players.every(p=>p.slot===p.target)) return;
+    if (!s.players.every(p=>p.slot===p.target)) {
+      s.search++;
+      if(s.difficulty>.48 && s.frames<2040 && s.search>=s.limit) {
+        // A ready partner keeps their star. The missing one travels another slot.
+        for(const p of s.players)if(p.slot!==p.target){
+          const next=(p.target+1)%s.lanes;
+          p.target=next===p.slot?(next+1)%s.lanes:next;
+          p.armed=true;
+        }
+        s.search=0;
+      }
+      return;
+    }
     if (++s.hold===51) {
       s.score[0]++;
       s.score[1]++;
@@ -68,17 +81,18 @@
   function serve(s,role,x,y) {
     const p=s.players[role];
     const direction=p.x<720?1:-1;
-    const offset=248+random(s,round(245+174*s.difficulty));
+    const difficulty=s.frames>=2040 || s.superRoles?.some(Boolean) ? .1 : s.difficulty;
+    const offset=248+random(s,round(245+174*difficulty));
     const arrival=bounded(p.x+offset*direction,left+25,right-25);
     let to=arrival;
-    if (s.difficulty>.26 && random(s,4)===0) {
+    if (difficulty>.26 && random(s,difficulty>.73?2:4)===0) {
       const edge=x+arrival<1440?left:right;
       to=2*edge-arrival;
     }
-    s.ball={role,from:x,y,to,age:0,span:round(133-31*s.difficulty)};
+    s.ball={role,from:x,y,to,age:0,span:round(137-36*difficulty)};
   }
   function paddleWidth(s,p) {
-    return 279-56*s.difficulty+(p.boost>0?156:0);
+    return 279-56*s.difficulty+(p.boost>0?156:0)+(s.superRoles?.some(Boolean)?100:0);
   }
   function volleyStep(s) {
     for (const p of s.players) {
@@ -112,6 +126,7 @@
       s.pending=0;
     }
     if (++s.phase<s.beat) return;
+    if(s.frames>=2040)s.beat=105;
     s.phase=0;
     s.hit=0;
     s.cues.shift();
@@ -123,7 +138,11 @@
     p.struck=s.frames;
     const cue=s.cues[0];
     p.good=!!(cue&bit);
-    if (!p.good) return;
+    if (!p.good) {
+      // A premature tap costs the next attempt a brief recovery, never points.
+      if (s.difficulty>=.48 && s.frames<2040) p.struck+=8;
+      return;
+    }
     s.hit|=bit;
     if (s.hit!==cue) return;
     s.pending=cue;
@@ -134,11 +153,12 @@
     const d=bounded(difficulty,0,1);
     const s={
       mode:i, seed:seed>>>0, frames:0, difficulty:d, score:[0,0],
-      goal:[5+round(3*d),4+round(2*d),7+round(4*d)][i],
+      goal:[6+round(6*d),4+round(4*d),7+round(6*d)][i],
       players:[{dx:0},{dx:0}],flash:null
     };
     if (i===0) {
-      s.lanes=d<.45?4:5;
+      s.lanes=d<.17?3:d<.43?4:d<.8?5:6;
+      s.limit=round(295-87*d);
       for (const p of s.players) {
         p.slot=Math.floor(s.lanes/2);
         p.cursor=p.slot;
@@ -149,7 +169,7 @@
       serve(s,random(s,2),720,407);
     } else {
       s.phase=0;
-      s.beat=round(106-23*d);
+      s.beat=round(106-27*d);
       s.hit=0;
       s.pending=0;
       s.cues=[...rhythmPhrase(s),...rhythmPhrase(s)];
@@ -174,6 +194,19 @@
   }
   function step(s) {
     s.frames++;
+    if(s.superRoles)for(let i=0;i<2;i++){
+      if(!s.superRoles[i])continue;
+      const p=s.players[i];
+      if(s.mode===0){
+        p.armed=true;
+        p.dx=Math.sign(p.target-p.slot);
+        p.repeat=min(p.repeat,5);
+      }else if(s.mode===1){
+        const dst=ballAt(s,s.ball.span);
+        p.dx=s.ball.role===i&&abs(dst.x-p.x)>12?Math.sign(dst.x-p.x):0;
+        p.boost=80;
+      }else if(s.phase>=16&&s.cues[0]&(1<<i))strike(s,i);
+    }
     if(s.mode===0) starStep(s);
     else if(s.mode===1) volleyStep(s);
     else rhythmStep(s);
@@ -183,6 +216,12 @@
   // Small pixel primitives and player poses shared by the three backdrops.
   const portraits=[];
   function character(c,role,x,y,h,angle=0) {
+    if(window.Wardrobe?.draw) {
+      c.save();c.translate(round(x),round(y));c.rotate(angle);
+      window.Wardrobe.draw(c,role,0,0,0,h,role?-1:1);
+      c.restore();
+      return;
+    }
     if (!portraits[role] && typeof Image!=='undefined') {
       const im=new Image();
       const path=role?'art/lamb0.png':'art/tig0.png';
@@ -272,7 +311,9 @@
       block(c,px-51,foot-3,102,5,locked?mint:color);
     }
     const count=s.players.filter(p=>p.slot===p.target).length;
-    const msg=s.wait?'星座点亮！':count===2?'收到暗号！':count?'等搭档对准星星':'左右找同色星星';
+    const changing=s.difficulty>.48&&s.frames<2040&&s.search>s.limit-55;
+    const msg=s.wait?'星座点亮！':count===2?'收到暗号！':changing?'星星要换位置了！':
+      count?'等搭档对准星星':'左右找同色星星';
     plate(c,451,351,538,87,'#211c42ed',14);
     sign(c,720,383,msg,35,count===2?mint:cream);
     block(c,510,413,420,9,'#574570');
@@ -343,7 +384,7 @@
   function mochi(c,s,t) {
     const cue=s.cues[0],next=s.cues[1];
     const done=cue===s.hit;
-    const name=cue===3?'两人一起捶！':roleNames[cue-1]+'，捶一下！';
+    const name=cue===3?'两人一起捶！':(window.Wardrobe?.name?.(cue-1)||roleNames[cue-1])+'，捶一下！';
     const color=cue===3?mint:colors[cue-1];
     plate(c,424,123,592,134,'#241936f0',17);
     sign(c,720,169,done?'好香！':name,44,done?mint:color);
@@ -399,5 +440,5 @@
     c.restore();
   }
 
-  window.Extra={modes,create,input,step,draw};
+  window.Extra={modes,create,input,step,draw,ballAt,paddleWidth};
 })();

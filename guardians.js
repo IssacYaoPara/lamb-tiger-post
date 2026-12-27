@@ -14,19 +14,33 @@
     ['冰角牦牛', '融雪冲锋', '冰面有惯性，提前刹车，跳过滚动的冰球。', '#c7f4ff', '#468dc4'],
     ['灯笼龙', '万灯归家', '避开灯笼和火轮，双星合击点亮整条街。', '#ffbc81', '#b64350']
   ];
+  const lessons=[
+    '走到同色星星下方起跳。两颗攒满后各按一次发射，先出手的人会保护同伴。',
+    '潮水会连涨两次。红线快铺满时起跳，落地后再看下一次预警。',
+    '风车会变换风向。逆风先助跑，顺风提前松手，留意弹起的桔子。',
+    '星星会随月光漂移。避开闪电落点，先发射的人能为同伴挡一次雷。',
+    '冰面刹车慢。等冰球靠近再起跳，留意头顶落下的冰棱。',
+    '后两波要按顺序发射。看上方的提示，轮到自己的颜色再出手。'
+  ];
+  function name(role) {
+    return window.Wardrobe?.name?.(role) || (role ? '小羊' : '小老虎');
+  }
   const levels = themes.map(([name,subtitle,tip], chapter) =>
-    ({name,subtitle,tip,chapter,stage:5,battle:true}));
+    ({name,subtitle,tip,lesson:lessons[chapter],chapter,stage:5,battle:true}));
 
   function create(cfg) {
-    const maxHp = cfg.chapter === 5 ? 8 : 6;
+    const superRoles=cfg.superRoles?.slice() || [false,false];
+    const maxHp = [5,6,7,7,8,9][cfg.chapter] - (superRoles.some(Boolean)?2:0);
     const s = {
       battle:true, chapter:cfg.chapter, frames:0, won:false, running:true, phase:1,
       hp:maxHp, maxHp, hits:0, score:[0,0], label:'收集同色星星',
       attackIndex:0, nextAttack:52, barrage:[], impact:0, firing:0, stars:[],
+      lead:null, gust:0, superRoles,
       p:[0,1].map(r => ({
         x:r ? 1250 : 190, y:floorY, dx:0, vx:0, vy:0, face:r ? -1 : 1,
         charge:0, jump:0, release:0, sent:false, shield:false, hurt:0, invuln:0,
-        flash:0, fireX:0, fireY:0, flight:0, catchX:0, catchY:0, pickups:0
+        flash:0, fireX:0, fireY:0, flight:0, catchX:0, catchY:0, pickups:0,
+        lastLoss:-900, blocked:0, lift:false, pulse:0
       }))
     };
     for (let r=0;r<2;r++) placeStar(s,r);
@@ -47,8 +61,15 @@
     if (s.won || (role!==0 && role!==1)) return;
     const p=s.p[role];
     if (dx===0 || dx===1 || dx===-1) p.dx=dx;
-    if (dy===1) p.jump=9;
-    if (dy===2) p.release=16;
+    if (dy===1 || dy===-1) {
+      if (s.superRoles[role]) p.lift=dy===1;
+      else if (dy===1) p.jump=9;
+    }
+    if (dy===2) {
+      if (s.lead!=null && s.lead!==role && !s.p[s.lead].sent) {
+        p.blocked=63;
+      } else p.release=16;
+    }
   }
 
   function fly(s,r) {
@@ -65,25 +86,37 @@
   function move(s,r) {
     const p=s.p[r],star=s.stars[r];
     const ice=s.chapter===4;
-    for(const counter of ['flash','invuln','hurt','flight']) if(p[counter]>0)p[counter]--;
+    for(const counter of ['flash','invuln','hurt','flight','blocked','pulse']) if(p[counter]>0)p[counter]--;
     if (p.jump>0 && p.y===floorY && !p.hurt) {
       p.vy=-15.1;
       p.jump=0;
     }
     if (p.jump>0) p.jump--;
-    const accel=ice ? (p.dx ? .83 : .49) : 1.68;
-    const goal=p.hurt ? 0 : p.dx*6.22;
+    const superpower=s.superRoles[r];
+    const assisted=s.superRoles[1-r];
+    const accel=superpower ? 12 : ice ? (p.dx ? .83 : .49) : 1.68;
+    const goal=p.hurt ? 0 : p.dx*(superpower?9.6:6.22);
     p.vx+=max(-accel,min(accel,goal-p.vx));
-    p.x=max(52,min(1388,p.x+p.vx));
-    p.y+=p.vy;
-    p.vy+=.68;
+    const windPush=p.sent||superpower ? 0 : s.gust*(p.y===floorY ? .44 : 1);
+    p.x=max(52,min(1388,p.x+p.vx+windPush));
+    if (superpower) p.vy=p.lift?-7.4:5.2;
+    p.y=max(231,p.y+p.vy);
+    if(!superpower)p.vy+=.68;
     if (p.y>=floorY) {p.y=floorY;p.vy=0;}
     if (p.dx) p.face=p.dx;
     if (s.impact || p.sent) return;
     const clock=s.frames/60+3*r;
-    star.x=star.origin+(s.chapter===3 ? 87*sin(clock*1.95) : 0);
-    star.y=(star.high?462:590)+7*sin(clock*3.1);
-    if (!p.hurt && p.charge<2 && abs(p.x-star.x)<58 && abs(p.y-41-star.y)<60) {
+    const drift=s.chapter===3 ? 84+s.phase*11 : s.chapter===5?21*s.phase:0;
+    if (superpower) {
+      star.x+=(p.x-star.x)*.115;
+      star.y+=(p.y-41-star.y)*.115;
+    } else {
+      star.x=star.origin+drift*sin(clock*1.95);
+      const bob=s.chapter===1 ? 18+5*s.phase : 7;
+      star.y=(star.high?462:590)+bob*sin(clock*3.1);
+    }
+    const reach=assisted?94:58;
+    if (!p.hurt && p.charge<2 && abs(p.x-star.x)<reach && abs(p.y-41-star.y)<reach+2) {
       p.charge++;
       p.pickups++;
       p.flash=23;
@@ -109,9 +142,9 @@
     const seq=attacks[s.chapter];
     const name=seq[j%seq.length];
     const dir=j%2 ? -1 : 1;
-    const warning=71-(s.phase-1)*7;
+    const warning=75-(s.phase-1)*6-2*s.chapter;
     function sweep(kind,sign,delay=0) {
-      const v=kind==='ice' ? 11.6 : kind==='fire' ? 10.8 : 8.5;
+      const v=kind==='ice' ? 12.4 : kind==='fire' ? 11.5 : 8.5;
       s.barrage.push({kind,dir:sign,age:-warning-delay,x:sign>0?-42:1482,y:floorY-36,
         speed:v+s.phase*.88,warning,shape:'roll'});
     }
@@ -121,22 +154,26 @@
     }
     if (name==='swell') {
       s.barrage.push({kind:name,age:-warning,warning,shape:'swell',x:720,y:floorY});
+      if(s.phase>1)s.barrage.push({kind:name,age:-warning-76,warning,shape:'swell',x:720,y:floorY});
     } else if (name==='crossWave') {
       sweep('wave',dir);
       sweep('wave',-dir,66);
     } else if (['plane','wave','ice','fire'].includes(name)) {
       sweep(name,dir);
-      if (s.phase===3 && name!=='ice') sweep(name,dir,68);
+      if (s.phase===3) sweep(name,dir,72);
+      if (s.chapter===4 && s.phase>=2) fall('icicles',720+dir*286,28);
     } else {
       const kind=name==='bifurcate'?'spark':name==='letterRain'?'letter':name==='ricochet'?'fruit':name;
       const spread=name==='bifurcate'?174:230;
       s.p.forEach((p,r)=>{
-        const x=p.x+12*p.vx;
+        const x=p.x+(s.chapter===3?25:12)*p.vx;
         fall(kind,x,r*13);
         if (s.phase>1 || name==='bifurcate') fall(kind,x+(x>720?-spread:spread),33+r*9);
       });
+      if(s.chapter===3 && s.phase===3)fall('spark',720,57);
+      if(s.chapter===5 && s.phase>=2)sweep('fire',-dir,42);
     }
-    s.nextAttack=s.frames+172-15*s.phase-(s.chapter===5?17:0);
+    s.nextAttack=s.frames+181-15*s.phase-7*s.chapter;
   }
 
   function damage(s,p) {
@@ -150,7 +187,10 @@
     p.hurt=22;
     p.vx*=.25;
     // A completed charge and all previous phase damage are permanent.
-    if (p.charge===1) p.charge=0;
+    if (!s.superRoles.some(Boolean) && p.charge===1 && s.frames-p.lastLoss>330) {
+      p.charge=0;
+      p.lastLoss=s.frames;
+    }
   }
 
   function hazards(s) {
@@ -175,7 +215,16 @@
         } else a.done=n>6;
       }
       if (a.done) continue;
-      for (const p of s.p) {
+      const reflect=s.p.find((p,r)=>s.superRoles[r] && !p.pulse &&
+        (a.shape==='swell'?p.y>a.y:abs(p.x-a.x)<100 && (a.kind==='spark'||abs(p.y-37-a.y)<105)));
+      if (reflect) {
+        reflect.pulse=24;
+        a.done=true;
+        continue;
+      }
+      for (let r=0;r<2;r++) {
+        if(s.superRoles[r])continue;
+        const p=s.p[r];
         if (a.shape==='swell' ? p.y>a.y :
             a.kind==='spark' ? abs(p.x-a.x)<a.radius :
             abs(p.x-a.x)<52 && abs(p.y-37-a.y)<61) damage(s,p);
@@ -195,6 +244,7 @@
         return s;
       }
       s.phase=min(3,1+floor(3*(s.maxHp-s.hp)/s.maxHp));
+      s.lead=s.chapter===5 && s.phase>1 ? (s.maxHp-s.hp)%2 : null;
       for(let r=0;r<2;r++) {
         const p=s.p[r];
         p.sent=false;
@@ -204,6 +254,7 @@
         placeStar(s,r);
       }
     }
+    if(s.chapter===2) s.gust=sin(s.frames*.023)*(1.16+.41*s.phase);
     if (!s.impact && !s.firing && s.frames>=s.nextAttack) schedule(s);
     move(s,0);
     move(s,1);
@@ -215,6 +266,7 @@
       s.nextAttack=max(s.nextAttack,s.frames+35);
     }
     s.label=s.impact?'双星合击！':s.p.some(p=>p.sent)?'等待搭档发射':
+      s.lead!=null?name(s.lead)+'先发射':
       s.p.some(p=>p.charge===2)?'能量满了，按发射':'收集同色星星';
     return s;
   }
@@ -373,13 +425,25 @@
       if(i%3===0)rect(c,i*40+2,floorY+10,21,3,theme[3]);
     }
     guardian(c,s,bx,by,t);
+    if(s.chapter===2 && abs(s.gust)>.38) {
+      const dir=Math.sign(s.gust);
+      for(let j=0;j<11;j++) {
+        const x=(j*177+2400-240*cos(s.frames*.023))%1440;
+        const y=190+((j*129)%390);
+        const end=x+dir*(30+abs(s.gust)*24);
+        line(c,x,y,end,y,4,'#fff3b2b0');
+        line(c,end-dir*11,y-7,end,y,4,'#ffe99d');
+        line(c,end-dir*11,y+7,end,y,4,'#ffe99d');
+      }
+    }
     for(const a of s.barrage) danger(c,a,t);
     s.p.forEach((p,r)=>{
       const col=colors[r], st=s.stars[r];
       if(p.charge<2&&!s.impact){
+        if(s.superRoles[r])line(c,p.x,p.y-41,st.x,st.y,4,'#71fbd8ae');
         ring(c,st.x,st.y,35+3*sin(t*4),3,col);
         star(c,st.x,st.y,30,col);
-        if(st.high)text(c,'跳',st.x,st.y-59,24,col);
+        if(st.high&&!s.superRoles[r])text(c,'跳',st.x,st.y-59,24,col);
       }
       if(p.sent && !s.impact) {
         const q=1-p.flight/27,angle=t*3.2+r*PI;
@@ -399,17 +463,24 @@
       const x=p.x+(abs(p.x-other.x)<33 && abs(p.y-other.y)<42 ? (r?21:-21) : 0);
       const tagX=max(56,min(1384,x)),tagY=p.y-111-(near&&r?34:0);
       if(p.shield&&!p.sent)ring(c,x,p.y-43,55,4,mint);
+      if(s.superRoles[r]){
+        ring(c,x,p.y-43,61+sin(t*4)*5,4,mint);
+        if(p.pulse)ring(c,x,p.y-43,61+4*(24-p.pulse),2+p.pulse*.24,'#93fbff');
+      }
       c.save();
       if(p.invuln>0)c.globalAlpha=.58+.32*cos(t*21);
       hero(r,x,p.y,88,t,abs(p.vx)>1,p.face,'',p.hurt?1:undefined,false);
       c.restore();
       if(p.hurt)text(c,'哎呀',tagX,tagY,27,red);
       else if(p.sent)text(c,'已发射',tagX,tagY,26,mint);
-      else if(p.charge===2)text(c,'发射！',tagX,tagY,30,colors[r]);
+      else if(s.lead!=null && s.lead!==r && !other.sent && (p.charge===2||p.blocked)) {
+        text(c,'等搭档',tagX,tagY,26,cream);
+      } else if(p.charge===2)text(c,'发射！',tagX,tagY,30,colors[r]);
       else star(c,x,p.y-103,10,colors[r]);
     });
     rect(c,0,0,1440,90,'#201b40ed');
-    text(c,cfg.name+'   ·   第 '+s.phase+' 波',720,27,34,gold);
+    const first=s.lead!=null&&!s.p[s.lead].sent;
+    text(c,first?name(s.lead)+'先发射！':cfg.name+'   ·   第 '+s.phase+' 波',720,27,34,first?colors[s.lead]:gold);
     const stepWidth=450/s.maxHp;
     for(let i=0;i<s.maxHp;i++){
       const x=495+stepWidth*i;
@@ -418,14 +489,14 @@
     }
     for(const r of [0,1]) {
       const x=r?1225:88,p=s.p[r];
-      text(c,r?'小羊':'小老虎',x,42,32,colors[r]);
+      text(c,name(r),x,42,32,colors[r]);
       for(let i=0;i<2;i++)star(c,x+92+i*56,42,23,p.charge>i?colors[r]:'#574c70');
     }
-    const helper=s.impact?'双星合击！':s.firing?'双星汇合':s.p[0].sent?'小羊收齐两颗粉星，按发射！':
-      s.p[1].sent?'小老虎收齐两颗金星，按发射！':s.p.some(p=>p.charge===2)?
+    const helper=s.impact?'双星合击！':s.firing?'双星汇合':s.p[0].sent?name(1)+'收齐两颗粉星，按发射！':
+      s.p[1].sent?name(0)+'收齐两颗金星，按发射！':first?'各收两颗同色星星，这次由'+name(s.lead)+'先出手！':s.p.some(p=>p.charge===2)?
       '两星亮了就按发射，先出手能保护搭档。':'各收两颗同色星星，再按发射。高处的星要跳起来接！';
     text(c,helper,720,683,30,cream);
     c.restore();
   }
-  window.Guardians={levels,create,input,step,draw};
+  window.Guardians={levels,create,input,step,draw,guardian,danger,star};
 })();

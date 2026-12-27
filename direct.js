@@ -2,31 +2,36 @@
 // WebRTC data channel. The signaling service never receives the game log.
 (() => {
   'use strict';
-  const namespace = 'lt-mail-v2-';
-  const storageKey = 'lamb-tiger.direct.v2';
+  const namespace = 'lt-mail-v3-';
+  const storageKey = 'lamb-tiger.direct.v3';
   const codeOK = code => typeof code === 'string' && /^[1-9]\d{6}$/.test(code);
   const keyOK = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
   const randomKey = () => Array.from(window.crypto.getRandomValues(new Uint8Array(16)),
     n => n.toString(16).padStart(2, '0')).join('');
   const newCode = () => String(1000000 + window.crypto.getRandomValues(new Uint32Array(1))[0] % 9000000);
-  const maxEvents = 50000;
+  const maxEvents = 120000;
   const blockSize = 128;
-  const eventKinds = ['control', 'tick', 'next', 'reset', 'ping', 'move'];
+  const eventKinds = ['control', 'tick', 'next', 'reset', 'ping', 'move', 'intent', 'look'];
+  const transient = a => ['control', 'intent', 'tick', 'move'].includes(a.kind);
+  const frameId = revision => revision.toString(16).padStart(32, '0');
   const logKey = (code, block) => storageKey + ':' + code + ':' + block;
   let active = null;
 
-  // Store IDs losslessly in 22 characters and infer revision from position.
-  // A full two-hour session fits in a typical tab's sessionStorage allowance.
-  function pack(event) {
-    const id = btoa(String.fromCharCode(...event.id.match(/../g).map(s => parseInt(s, 16)))).slice(0, 22);
-    return [id, event.at.toString(36), event.role, eventKinds.indexOf(event.kind),
+  // The reliable ordered channel sends transient input once. Its ID follows
+  // from the revision. Only durable actions need a separate retry key.
+  // Each storage block begins with an absolute clock; the rest use deltas.
+  function pack(event, previous) {
+    const id = transient(event) ? '' : btoa(String.fromCharCode(...event.id.match(/../g).map(s => parseInt(s, 16)))).slice(0, 22);
+    const elapsed = event.at - (previous?.at || 0);
+    return [id, elapsed.toString(36), event.role, eventKinds.indexOf(event.kind),
       event.level.toString(36), event.dx, event.dy].join(',');
   }
 
-  function unpack(line, revision) {
+  function unpack(line, revision, previous) {
     const [shortId, time, role, kind, level, dx, dy] = line.split(',');
-    const id = Array.from(atob(shortId + '=='), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-    return { revision, at: parseInt(time, 36), id, level: parseInt(level, 36), kind: eventKinds[kind],
+    const id = shortId ? Array.from(atob(shortId + '=='), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('') : frameId(revision);
+    const at = (previous?.at || 0) + parseInt(time, 36);
+    return { revision, at, id, level: parseInt(level, 36), kind: eventKinds[kind],
       dx: Number(dx), dy: Number(dy), role: Number(role) };
   }
 
@@ -62,10 +67,11 @@
       for (let i = 0; i < r.blocks; i++) {
         const block = window.sessionStorage.getItem(logKey(r.code, i));
         if (!block) return null;
-        // Older room saves kept a JSON list of complete events.
-        const events = block[0] === '[' ? JSON.parse(block) :
-          block.split('\n').map((row, j) => unpack(row, i * blockSize + j + 1));
-        if (!Array.isArray(events) || events.length > blockSize) return null;
+        const events = [];
+        for (const row of block.split('\n')) {
+          if (events.length >= blockSize) return null;
+          events.push(unpack(row, i * blockSize + events.length + 1, events.at(-1)));
+        }
         if (i < r.blocks - 1 && events.length !== blockSize) return null;
         r.log.push(...events);
       }
@@ -95,6 +101,8 @@
   function validAction(a) {
     if (!a || !keyOK(a.id) || !Number.isInteger(a.level) || a.level < 0 || a.level > 999) return false;
     if (!Number.isInteger(a.dx) || !Number.isInteger(a.dy)) return false;
+    if (a.kind === 'look') return a.dx >= 0 && a.dx <= 999999 && a.dy === 0;
+    if (a.kind === 'intent') return Math.abs(a.dx) <= 1 && a.dy >= 0 && a.dy <= 3;
     if (a.kind === 'control') return Math.abs(a.dx) <= 1 && a.dy >= -1 && a.dy <= 3;
     return a.kind === 'move' ? Math.abs(a.dx) + Math.abs(a.dy) === 1 :
       ['next', 'reset', 'ping', 'tick'].includes(a.kind) && a.dx === 0 && a.dy === 0;
@@ -139,6 +147,7 @@
     if (r !== active) return;
     active = null;
     clearInterval(r.timer);
+    clearInterval(r.watchdog);
     clearTimeout(r.replayTimer);
     if (forget) save(null);
     r.online = false;
@@ -160,7 +169,7 @@
 
   function append(r, input, role) {
     if (!validAction(input)) return false;
-    const { id, level, kind, dx, dy } = input;
+    const { level, kind, dx, dy } = input;
     if (r.log.length >= maxEvents) {
       shutdown(r, issue('本局已到操作上限，请重新开房。', 'gone'), true);
       return false;
@@ -168,12 +177,14 @@
     const previous = r.log[r.log.length - 1]?.at || 0;
     const at = r.host ? Math.max(Date.now(), previous) : input.at;
     if (!Number.isSafeInteger(at) || at < previous) return false;
-    const event = { revision: r.log.length + 1, at, id, level, kind, dx, dy, role };
+    const revision = r.log.length + 1;
+    const id = transient(input) ? frameId(revision) : input.id;
+    const event = { revision, at, id, level, kind, dx, dy, role };
     r.log.push(event);
     if (r.host) {
       if (r.tail.length === blockSize) r.tail = [];
-      r.tail.push(pack(event));
-      if (role !== r.role) r.guestActions.add(id);
+      r.tail.push(pack(event, r.tail.length ? r.log[revision - 2] : null));
+      if (role !== r.role && !transient(input)) r.guestActions.add(id);
       trackKeys(r, event);
       save(r);
       if (r.online) write(r.link, { type: 'event', event });
@@ -186,19 +197,30 @@
   }
 
   function trackKeys(r, e) {
-    if (e.kind === 'reset' || e.kind === 'next') r.held = [{}, {}];
-    if (e.kind !== 'control') return;
+    if (e.kind === 'reset' || e.kind === 'next') {
+      r.held = [{}, {}];
+      r.sceneRevision = e.revision;
+    }
+    if (e.kind !== 'control' && e.kind !== 'intent') return;
     const keys = r.held[e.role];
-    keys.dx = e.dx;
+    keys.at = e.at;
     keys.level = e.level;
+    if (e.kind === 'intent') {
+      if (!e.dx) keys.dx = 0;
+      if (!(e.dy & 1)) keys.jump = false;
+      if (!(e.dy & 2)) keys.special = false;
+      return;
+    }
+    keys.dx = e.dx;
     if (e.dy === 1 || e.dy === -1) keys.jump = e.dy === 1;
     if (e.dy === 2 || e.dy === 3) keys.special = e.dy === 2;
   }
 
-  function releaseKeys(r) {
+  function releaseKeys(r, before = Infinity) {
     // The authority records releases, so a sleeping mobile browser cannot
     // leave either character moving forever. The guest replays them on return.
     r.held.forEach((keys, role) => {
+      if (!(keys.at <= before)) return;
       const release = dy => append(r, { id: randomKey(), kind: 'control', dx: 0, dy, level: keys.level }, role);
       if (keys.jump) release(-1);
       if (keys.special) release(3);
@@ -251,6 +273,7 @@
     if (msg.type === 'bye') return shutdown(r, issue('对方已离开房间。', 'gone'), true);
     if (r.host) {
       if (msg.type !== 'action' || !validAction(msg.action)) return link.close();
+      if (transient(msg.action) && msg.since < r.sceneRevision) return;
       // A guest cannot claim the host role or supply its own revision.
       if (!r.guestActions.has(msg.action.id)) append(r, msg.action, 1 - r.role);
       return;
@@ -343,8 +366,9 @@
         host, code, role, callbacks: callbacks || {}, resolve, reject,
         key: old?.key || (host ? null : randomKey()),
         log: old?.log || [], pending: old?.pending || [], delivered: 0,
-        tail: host && old?.log.length ? old.log.slice(-((old.log.length - 1) % blockSize + 1)).map(pack) : [],
-        held: [{}, {}], guestActions: new Set(),
+        tail: host && old?.log.length ? old.log.slice(-((old.log.length - 1) % blockSize + 1))
+          .map((e, i, block) => pack(e, block[i - 1])) : [],
+        held: [{}, {}], guestActions: new Set(), sceneRevision: 0,
         createdAt: Date.now(), seenAt: Date.now(), started: false, online: false,
       };
       active = r;
@@ -362,7 +386,7 @@
         if (host && !r.started) {
           for (const e of r.log) {
             trackKeys(r, e);
-            if (e.role !== r.role) r.guestActions.add(e.id);
+            if (e.role !== r.role && !transient(e)) r.guestActions.add(e.id);
           }
           releaseKeys(r);
         }
@@ -393,6 +417,9 @@
         }
       });
       r.timer = setInterval(() => tick(r), 2200);
+      if (host) r.watchdog = setInterval(() => {
+        if (r === active && r.online) releaseKeys(r, Date.now() - 650);
+      }, 80);
     });
   }
 
@@ -400,12 +427,17 @@
     const r = active;
     if (!r?.started || !input || r.catchingUp) return false;
     const { kind, level, dx = 0, dy = 0 } = input;
-    const release = kind === 'control' && (dy === -1 || dy === 3 || (dx === 0 && dy === 0));
-    if (!r.online && (!release || r.host)) return false;
-    if (r.pending.length >= (release ? 35 : 32) || (kind === 'tick' && r.pending.length)) return false;
+    if (!r.online || (r.pending.length >= 32 && !transient(input))) return false;
+    if (kind === 'intent' && (dx || dy) && window.document?.hidden) return false;
     const action = { kind, level, dx, dy, id: randomKey() };
     if (!validAction(action)) return false;
     if (r.host) return append(r, action, r.role);
+    // Reconnect only retries durable actions. Replaying a stale press after
+    // iOS resumes Safari would resume running with no finger on the screen.
+    if (transient(action)) {
+      if ((kind === 'tick' || (kind === 'intent' && (dx || dy))) && r.link?.dataChannel?.bufferedAmount > 8192) return false;
+      return write(r.link, { type: 'action', action, since: r.log.length });
+    }
     r.pending.push(action);
     save(r);
     if (r.online) write(r.link, { type: 'action', action });
@@ -436,6 +468,7 @@
       if (leave && r.started && write(r.link, { type: 'bye' })) {
         active = null;
         clearInterval(r.timer);
+        clearInterval(r.watchdog);
         await new Promise(resolve => setTimeout(resolve, 140));
         r.peer.destroy();
       } else shutdown(r, null, false);
