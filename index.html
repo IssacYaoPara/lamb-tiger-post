@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#151541">
+  <title>终于顺路啦！ · 小羊和小老虎</title>
+  <link rel="icon" href="art/favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home">
+  <div class="wallpaper"></div><div class="sparkles" aria-hidden="true"></div>
+  <div class="mast">
+    <span class="brand"><span class="mailicon"></span>星光邮局</span>
+    <nav>
+      <button class="round sound" aria-label="开启声音" title="声音"></button>
+      <button class="round" data-do="help" aria-label="玩法说明">?</button>
+    </nav>
+  </div>
+  <section class="menu">
+    <div class="headline">
+      <div class="pair"><i></i>小羊和小老虎<i></i></div>
+      <h1>终于顺路啦<span>!</span></h1>
+    </div>
+    <div class="actions">
+      <button class="pixel primary" data-do="resume" id="resume" hidden>回到上次的房间</button>
+      <button class="pixel primary" data-do="create"><span class="tiny mailicon"></span>创建房间</button>
+      <button class="pixel secondary" data-do="join">加入房间</button>
+      <div class="subactions">
+        <button data-do="local"><b class="two" aria-hidden="true"></b>同屏双人</button>
+        <button data-do="album"><b class="book" aria-hidden="true"></b>明信片</button>
+      </div>
+    </div>
+  </section>
+</main>
+<main id="play" hidden>
+  <div class="backdrop"></div>
+  <header id="bar">
+    <button class="round" data-do="options" aria-label="游戏菜单"><b class="bars"></b></button>
+    <div class="where"><strong id="stageName"></strong><span id="stagePlace"></span></div>
+    <button class="roomchip" data-do="share" id="roomchip" hidden></button>
+    <button class="round sound" aria-label="开启声音"></button>
+    <button class="round" data-do="reset" id="reset" aria-label="本关重来" title="本关重来">↻</button>
+  </header>
+  <div id="field">
+    <canvas width="960" height="540" id="game" aria-label="小羊和小老虎的双人冒险"></canvas>
+    <div id="hint" role="status"></div>
+    <div class="gateactions" id="gateactions">
+      <button class="pixel secondary" data-do="chapters">选关</button>
+      <button class="pixel primary" data-do="start">开始冒险</button>
+    </div>
+    <button id="devBack" class="pixel secondary" data-do="hub" hidden>回邮局</button>
+  </div>
+  <section id="controls">
+    <div class="player" id="p0"><div class="legend"><img src="art/tig0.png" alt="">小老虎 <kbd>W A S D</kbd><em></em></div><div class="pad"></div></div>
+    <div id="task"></div>
+    <div class="player" id="p1"><div class="legend"><img src="art/lamb0.png" alt="">小羊 <kbd>方向键</kbd><em></em></div><div class="pad"></div></div>
+  </section>
+</main>
+<div id="veil" hidden><section id="modal" role="dialog" aria-modal="true" aria-label="游戏面板"></section></div>
+<div id="notice" role="status" hidden></div>
+<audio id="music" src="art/duet.mp3" loop preload="none"></audio>
+<script src="vendor/peerjs.min.js"></script>
+<script src="direct.js"></script>
+<script src="connection.js"></script>
+<script src="levels.js"></script>
+<script src="journey.js"></script>
+<script src="commute.js"></script>
+<script src="physics.js"></script>
+<script src="extra.js"></script>
+<script src="guardians.js"></script>
+<script src="express.js"></script>
+<script src="sim.js"></script>
+<script src="terrain.js"></script>
+<script src="decor.js"></script>
+<script src="studio.js"></script>
+<script src="paint.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
