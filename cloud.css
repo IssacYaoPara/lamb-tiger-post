@@ -1,0 +1,89 @@
+/* Tiny envelopes in the sky, using the same two portraits as the stamp book. */
+#cloudTop{--tint:#c6e8ff;color:var(--tint);gap:8px;min-width:98px;border-color:#8a94c9;padding:0 12px}
+#cloudTop strong{color:var(--tint);font-weight:750}
+#cloudTop[data-phase=synced]{--tint:#abf1d6;border-color:#79bcb5}
+#cloudTop:is([data-phase=pending],[data-phase=syncing]){--tint:#ffdf96}
+#cloudTop:is([data-phase=expired],[data-phase=offline],[data-phase=incompatible]){--tint:#ffc3ac}
+.postCloud{position:relative;display:inline-block;flex-shrink:0;width:24px;height:18px;background:currentColor;clip-path:polygon(0 55%,9% 55%,9% 43%,24% 43%,24% 22%,34% 22%,34% 10%,59% 10%,59% 22%,71% 22%,71% 38%,84% 38%,84% 49%,93% 49%,93% 60%,100% 60%,100% 85%,89% 85%,89% 96%,10% 96%,10% 85%,0 85%)}
+.postCloud:after{content:"";position:absolute;inset:37% 30% 14%;background:#5b5486;clip-path:polygon(0 25%,25% 25%,25% 0,43% 0,43% 57%,100% 57%,100% 76%,60% 76%,60% 100%,40% 100%,40% 76%,0 76%)}
+#cloudTop .postCloud:after,.cloudSettings .postCloud:after{clip-path:polygon(0 50%,19% 50%,19% 68%,39% 68%,39% 50%,54% 50%,54% 32%,71% 32%,71% 13%,100% 13%,100% 44%,80% 44%,80% 64%,63% 64%,63% 82%,48% 82%,48% 100%,27% 100%,27% 84%,12% 84%,12% 73%,0 73%)}
+#cloudTop:not([data-phase=synced]) .postCloud:after{display:none}
+.cloudSettings{display:flex;align-items:center;gap:10px;min-height:48px;border:2px solid #7d76ab;border-radius:12px;padding:7px 12px;margin-top:14px;width:100%;background:#393367;color:#ceeaff}
+.cloudSettings span{margin-left:auto;color:#b7f1df;font-size:.9rem}
+#modal.cloudPanel{width:min(100%,420px);padding:20px 26px 14px;border-color:#a79cd8;background:radial-gradient(ellipse 80% 28% at 50% 0,#484579,transparent),linear-gradient(#292755,#201d44 78%);overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-block:24px}
+#modal.cloudPanel .close{width:44px;height:44px;top:2px;right:3px;z-index:2}
+.cloudPair{width:194px;height:52px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;gap:8px;color:#d5f0ff}
+.cloudPair>i:first-child,.cloudPair>i:last-child{width:53px;height:53px;display:block;background:url(art/heads.webp) 0 0/300% 200% no-repeat;image-rendering:pixelated}
+.cloudPair>i:last-child{background-position:50% 0}
+.cloudPair b{width:16px;height:2px;background:repeating-linear-gradient(to right,#ffe8a6 0 3px,transparent 3px 6px)}
+.cloudPair .postCloud{width:38px;height:30px;animation:postFloat 2.8s ease-in-out infinite}
+.cloudPair .postCloud:after{background:#ee708d;clip-path:polygon(0 13%,13% 13%,13% 0,38% 0,38% 16%,62% 16%,62% 0,87% 0,87% 13%,100% 13%,100% 48%,87% 48%,87% 62%,72% 62%,72% 76%,60% 76%,60% 92%,40% 92%,40% 76%,28% 76%,28% 62%,13% 62%,13% 48%,0 48%)}
+@keyframes postFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+#modal.cloudPanel h2{margin-bottom:8px;color:#ffdf9c;font-size:1.42rem}
+#modal.cloudPanel .clIntro{line-height:1.55;margin:0 auto 14px;color:#d6d3ec;font-size:.93rem;text-wrap:pretty}
+#modal.cloudPanel .pixel{font-size:1rem;min-height:47px;min-width:0;width:100%;padding:10px;line-height:1.25}
+.clField{display:grid;grid-template-columns:1fr;gap:5px;margin:11px 0;text-align:left;font-weight:700;color:#fff2d6;font-size:.94rem}
+.clField input{width:100%;min-width:0;height:45px;border-radius:10px;border:2px solid #7d77a8;background:#161437;color:#fff4da;padding:6px 12px;font-size:16px;font-weight:500;caret-color:#ffcf82;scroll-margin:30px 0;touch-action:manipulation;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+.clField input::placeholder{color:#a8a5c6;opacity:1;font-size:.93rem}
+.clField input:focus{outline:0;border-color:#ffd688;box-shadow:0 0 0 2px #f1c36b33}
+.clField input:read-only{color:#ccc7e7}
+.clCheck{display:flex;align-items:center;gap:10px;padding:9px 10px;background:#393566;border-radius:10px;font-size:.9rem;color:#e9e9ff;line-height:1.55;text-align:left;cursor:pointer;min-height:46px}
+.clCheck input{width:20px;height:20px;flex-shrink:0;accent-color:#ffc473;margin:0}
+.clCheck small{display:block;font-size:.84rem;color:#d5d0ef;margin-top:2px}
+.clLink{color:#cbdbff;display:inline-block;min-height:44px;font-size:.94rem;padding:6px 8px;margin-top:8px;white-space:normal;text-decoration:underline;text-decoration-color:#928aba;text-underline-offset:5px}
+.clStatus{margin:12px auto;color:#a7f2d6;font-size:.94rem;line-height:1.5;overflow-wrap:anywhere}
+.clStatus:empty{margin:0;height:6px}
+.clStatus.clBad{color:#ffb5ab}
+.clAccount{border:1px solid #756da4;background:#18163690;border-radius:13px;padding:16px 15px;margin-top:18px}
+.clName{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#fff4da;font:700 1.18rem ui-monospace,monospace;overflow-wrap:anywhere;text-align:left}
+#cl-phase{font:700 .9rem/1.5 system-ui;background:#ffcd8526;color:#ffdb9e;border-radius:8px;padding:4px 9px;white-space:nowrap}
+#cl-phase[data-phase=synced]{background:#7cd4b825;color:#aaf0dc}
+.clGrid{display:grid;grid-template-columns:1fr 1fr;padding:14px 0;color:#dbd8f4;font-size:.9rem}
+.clGrid b{display:block;color:#ffdc91;font:800 1.65rem/1.45 ui-monospace,monospace}
+.clGrid div+div{border-left:1px dashed #706b9b}
+#modal #cl-detail{font-size:.94rem;line-height:1.55;margin:0;padding:12px 0 0;border-top:1px solid #605986}
+#cl-time{font-size:.85rem;color:#bfbadd}
+.clOnline{text-decoration:none;display:flex;justify-content:center;align-items:center;margin-bottom:14px}
+@media(max-width:650px){
+  #cloudTop{font-size:.87rem;padding:0 8px;gap:5px;min-width:0;min-height:39px}
+  #cloudTop .postCloud{width:21px;height:16px}
+  #home .mast nav{gap:7px}
+  #modal.cloudPanel{padding:17px 18px 12px}
+}
+@media(max-width:480px){
+  #home .mast{padding-inline:max(12px,var(--west)) max(12px,var(--east))}
+  #home .mast .brand{font-size:.9rem;letter-spacing:.04em;gap:8px}
+  #home .mast .round{min-width:39px;min-height:39px}
+  #home .mast nav{gap:6px}
+  #installTop{font-size:0;min-width:39px;min-height:39px;gap:0}
+  #installTop span{font-size:1.28rem;line-height:1}
+  #installTop[data-new="1"]{font-size:0;padding:0 6px}
+  #installTop[data-new="1"] span{font-size:1.22rem}
+  #installTop[data-new="1"]:after{content:"更新";font-size:.83rem}
+}
+@media(min-width:371px) and (max-width:480px){
+  #installTop:not([data-new="1"]):after{content:"安装";font-size:.84rem}
+  #installTop:not([data-new="1"]) span{font-size:1rem}
+}
+@media(max-width:370px){
+  #cloudTop{font-size:.84rem;padding:0 7px}
+  #cloudTop .postCloud{display:none}
+  #home .mast nav{gap:5px}
+  #home .mast .brand{font-size:.86rem;gap:6px;letter-spacing:0}
+  #home .mast .brand .mailicon{width:19px;height:13px}
+  #modal.cloudPanel{padding:17px 14px 10px}
+}
+@media(max-height:520px){
+  #modal.cloudPanel{width:min(100%,510px);padding:14px 22px 8px}
+  .cloudPair{display:none}
+  #modal.cloudPanel h2{font-size:1.22rem;padding-inline:30px;margin-bottom:7px}
+  .clField{grid-template-columns:7.2em minmax(0,1fr);align-items:center;margin:8px 0}
+  #modal.cloudPanel .clIntro{margin-bottom:8px}
+  .clField input{height:42px}
+  .clAccount{margin-top:10px;padding:11px 14px}
+  .clGrid{padding:6px 0}
+  .clGrid b{display:inline;margin-right:8px;font-size:1.25rem}
+  #modal.cloudPanel .stack{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+  .clLink{margin-top:5px}
+}
+@media(prefers-reduced-motion:reduce){.cloudPair .postCloud{animation:none}}

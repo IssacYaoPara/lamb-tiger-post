@@ -72,6 +72,7 @@
     }
   }
   function hide(){
+    if(modal==='cloud')window.CloudPanel?.close();
     modal='';Locker.stop();Choose.stop();$('veil').hidden=true;box.replaceChildren();
     refreshAccess();
     if(state?.sim&&!room)state.sim.paused=false;
@@ -367,17 +368,19 @@
     const totals=Stamps.summary(),n=progress.cleared.filter(i=>i<secret).length;
     return '<section class="vaultCard"><div><strong>我的存档</strong><span>邮戳 '+totals.earned+' / '+totals.total+' · 主线 '+n+' / '+secret+'</span></div>'+
       '<p id="vaultState" role="status"></p><div class="split">'+button('save','复制存档')+button('load','导入存档','secondary')+'</div>'+
-      '<button class="saveFile" data-do="exportFile">↓ 导出存档文件</button></section>';
+      '<button class="saveFile" data-do="exportFile">↓ 导出存档文件</button></section>'+
+      '<button class="cloudSettings" data-do="cloud"><i class="postCloud" aria-hidden="true"></i>云存档<span id="cloudHelpState"></span></button>';
   }
   function help(){
     show('help','<h2>设置和玩法</h2>'+vaultPanel()+
-      '<p class="minor">通过一段、点亮邮戳或换装时自动保存。删除 App、清除网站数据或换机前，请把存档文件另存到「文件」中。</p>'+
+      '<p class="minor">通过一段、点亮邮戳或换装时自动保存。登录后会自动同步，请确认显示「已同步」再换设备。游客进度仅在本机，请先登录或导出备份。</p>'+
       '<div class="stack">'+button('install','安装与更新','secondary')+button('guide','打开星光百科','secondary')+'</div>'+
       '<details class="keysHelp"><summary>按键与联机说明</summary><ol class="guide"><li>两台设备通过房间码配对。也可以选择同屏双人，共用键盘和触屏。</li>'+
       '<li><strong>金队</strong> 用 A、D 跑，W 跳，S 冲刺，F 释放天赋。</li>'+
       '<li><strong>粉队</strong> 用方向键移动，上键跳，下键飘浮，/ 键释放天赋。</li>'+
       '<li>接力按键随玩法变化。双机联机时两套键盘按法都控制自己，切到后台会自动暂停。</li></ol></details>');
     SaveVault.update();
+    window.CloudPanel?.refresh();
   }
   function transfer(write){
     show('save','<h2>'+(write?'带走你的旅程':'导入存档')+'</h2><p class="minor">'+(write?
@@ -1145,6 +1148,7 @@
     if(a==='quitWaiting'){goHome();return}
     if(locked())return;
     if(a==='close'){
+      if(modal==='cloud'&&window.CloudPanel?.busy())return;
       if(draft&&(modal==='closet'||modal==='guide')){pick();return}
       if(modal==='choose')draft=null;
       if(opening){netAttempt++;opening=false;net.close(false);GameInstall.playingRoom(false)}
@@ -1153,6 +1157,7 @@
     if(a==='local'||a==='create'||a==='join'){pick(a);return}
     if(a==='resume'){restoreConnection();return}
     if(a==='help'){help();return}
+    if(a==='cloud'&&!state){window.CloudPanel?.open();return}
     if(a==='options'){options();return}
     if(a==='install'){show('install',GameInstall.panel(!!room));GameInstall.update();GameInstall.checkCache();return}
     if(a==='updateApp'){GameInstall.action(()=>bookmark(true));return}
@@ -1215,6 +1220,9 @@
   }
   $('resume').hidden=!net.hasSession();
   const match=location.hash.match(/^#room=([1-9][0-9]{6})$/);
-  SaveVault.bind(notify);
-  boot(match?.[1]);
+  SaveVault.bind(notify,()=>{
+    if(room&&changing()&&state?.mode==='hub')lookSent=false;
+  });
+  window.CloudPanel?.bind({show,box,notify,atHome:()=>!state&&!room&&!resuming&&!opening});
+  if(!window.CloudPanel?.openInvitation())boot(match?.[1]);
 })();

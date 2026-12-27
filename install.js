@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const appVersion='2.2.0';
+  const appVersion='2.3.0';
   const apple=/iP(hone|od|ad)/i.test(navigator.userAgent||'')||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const installed=()=>navigator.standalone===true||!!window.matchMedia?.('(display-mode: standalone)').matches;
@@ -29,6 +29,7 @@
     const isNew=has?'1':'0';
     if(button.dataset.new!==isNew){
       button.dataset.new=isNew;
+      button.setAttribute?.('aria-label',has?'新版已就绪':'装到手机');
       button.innerHTML=has?'<span aria-hidden="true">↑</span> 新版已就绪':original;
     }
     const trigger=get('installAction');

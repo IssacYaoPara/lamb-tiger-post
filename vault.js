@@ -2,7 +2,10 @@
 // Portable files include only Journal's public progress, never room credentials.
 (() => {
   'use strict';
-  const backup='star-post.archive.v4', primary=['starlight.journey.v4','star-post.album.v2','star-post.outfits'];
+  const scope=k=>window.StarProfile?.key(k)||k;
+  const backup=scope('star-post.archive.v4'),primary=['starlight.journey.v4','star-post.album.v2','star-post.outfits'].map(scope);
+  let done;
+  const hydratedPromise=new Promise(resolve=>{done=resolve});
   const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
   const parsed=raw=>{try{return JSON.parse(raw)}catch{return null}};
   const valid=entry=>entry&&Number.isSafeInteger(entry.at)&&entry.at>0&&entry.at<8640000000000000&&Journal.decode(entry.code);
@@ -87,6 +90,7 @@
     if(restoring)return;
     if(!hydrated)early.add(name);
     write();
+    window.StarCloud?.changed();
   }
   function absorb(data,looks,replaceRooms,skipRooms=false){
     if(!valid(data))return false;
@@ -154,6 +158,7 @@
     early.clear();
     update();
     if(restored&&issue)issue('已从本机备份恢复进度和邮戳。',3500);
+    done();
   }
   function needsLooks(data){
     const looks=parsed(get(primary[2]));
@@ -175,7 +180,7 @@
     bootLooks=savedLooks();
     try{
       if(!window.indexedDB)return ready();
-      const connection=indexedDB.open('star-post.local-archive',1);
+      const connection=indexedDB.open(scope('star-post.local-archive'),1);
       connection.onupgradeneeded=()=>connection.result.createObjectStore('copies');
       connection.onerror=connection.onblocked=()=>ready();
       connection.onsuccess=()=>{
@@ -194,7 +199,9 @@
     clearTimeout(timer);
     if(!idbOK)stash(record);
   }
-  function bind(notify){
+  let afterCloud=()=>{};
+  function bind(notify,cloudChanged){
+    afterCloud=cloudChanged||afterCloud;
     issue=notify;
     if(restored&&hydrated)issue('已从本机备份恢复进度和邮戳。',3500);
     update();
@@ -211,7 +218,19 @@
     setTimeout(()=>URL.revokeObjectURL(fileURL),60000);
   }
   const current=()=>({localOK,idbOK,restored,time:record?.at||null,problems:bad.size});
-  window.SaveVault={mark,bind,flush,exportFile,update,write,message,current,playing:yes=>updating=yes};
+  function applyCloud(code,keepLooks){
+    if(restoring||!hydrated)return false;
+    const active=updating?[Wardrobe.get(0),Wardrobe.get(1)]:null;
+    restoring=true;
+    let ok=false;
+    try{ok=Journal.restore(code,{keepLooks,cloud:true})}finally{
+      if(active)active.forEach((look,i)=>Wardrobe.set(i,look));
+      restoring=false;
+    }
+    if(ok){write(true);afterCloud()}
+    return ok;
+  }
+  window.SaveVault={mark,bind,flush,exportFile,update,write,message,current,applyCloud,ready:hydratedPromise,playing:yes=>updating=yes};
   open();
   addEventListener('pagehide',flush);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});

@@ -2,7 +2,7 @@
 // movement, so a rollback cannot award a rare stamp or another player's outfit.
 (() => {
   'use strict';
-  const key='star-post.album.v2';
+  const slot='star-post.album.v2',key=window.StarProfile?.key(slot)||slot;
   const sets=[
     ['first','初次投递','一起走完第一条平台路线。',0],
     ['plain','心有灵犀','两人都没有掉落，完成一整条平台路线。',8],

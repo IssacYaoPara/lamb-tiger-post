@@ -31,6 +31,7 @@
   const fields=['hero','hat','top','pants','accessory','trail'],sizes=[6,13,13,13,6,8];
   const limit=sizes.reduce((a,b)=>a*b,1);
   const outfits=[preset(0,0),preset(0,1)];
+  const storageKey=window.StarProfile?.key('star-post.outfits')||'star-post.outfits';
   let canUseRobot=false,playerLooks=outfits.map(v=>({...v}));
   let selectedSlot=0;
   function encode(look){
@@ -47,7 +48,7 @@
   function load(unlocked) {
     canUseRobot=!!unlocked;
     try{
-      const stored=JSON.parse(localStorage.getItem('star-post.outfits'));
+      const stored=JSON.parse(localStorage.getItem(storageKey));
       for(let r=0;r<2;r++){
         const look=decode(stored?.[r]);
         if(look&&(look.hero!==5||canUseRobot))outfits[r]=look;
@@ -64,7 +65,7 @@
     if(persist){
       outfits[r]={...item};
       let ok=true;
-      try{localStorage.setItem('star-post.outfits',JSON.stringify(outfits.map(encode)))}catch{ok=false}
+      try{localStorage.setItem(storageKey,JSON.stringify(outfits.map(encode)))}catch{ok=false}
       window.SaveVault?.mark('outfit',ok);
     }
   }

@@ -9,9 +9,10 @@
   const mobile=/iP(hone|ad|od)|Android/i.test(nav.userAgent||'')||
     (nav.platform==='MacIntel'&&nav.maxTouchPoints>1);
   const mirror=!!(installed||mobile);
-  const read=(storage,k)=>{try{return window[storage]?.getItem(k)??null}catch{return null}};
-  const put=(storage,k,v)=>{try{window[storage]?.setItem(k,v)}catch{}};
-  const drop=(storage,k)=>{try{window[storage]?.removeItem(k)}catch{}};
+  const scope=k=>window.StarProfile?.key(k)||k;
+  const read=(storage,k)=>{try{return window[storage]?.getItem(scope(k))??null}catch{return null}};
+  const put=(storage,k,v)=>{try{window[storage]?.setItem(scope(k),v)}catch{}};
+  const drop=(storage,k)=>{try{window[storage]?.removeItem(scope(k))}catch{}};
   const parse=text=>{try{return JSON.parse(text)}catch{return null}};
   const valid=m=>m?.version===4&&Number.isFinite(m.at)&&Date.now()-m.at<ttl&&m.at<=Date.now()+60000;
   const old=parse(read('localStorage',prefix+key));

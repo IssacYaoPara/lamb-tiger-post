@@ -2,7 +2,7 @@
 // stage so adding more scenery cannot invalidate a player's chapter progress.
 (() => {
   'use strict';
-  const key='starlight.journey.v4',secret=Express.secret;
+  const slot='starlight.journey.v4',key=window.StarProfile?.key(slot)||slot,secret=Express.secret;
   const valid=i=>Number.isInteger(i)&&i>=0&&i<Worlds.length;
   const clean=()=>({cleared:[],last:0,secret:0,medals:{},found:false,rooms:{},night:0});
   const safeGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
@@ -11,7 +11,7 @@
   const index=k=>String(+k)===k&&valid(+k);
   const checkpoint=(part,s={})=>({part,assisted:!!s.assisted,letters:count(s.letters),
     deaths:count(s.deaths),retried:!!s.retried});
-  function merge(record,{replaceRooms=false,skipRooms=false}={}){
+  function merge(record,{replaceRooms=false,skipRooms=false,cloud=false}={}){
     if(!record||!Array.isArray(record.cleared))return;
     const completed=record.cleared.filter(valid);
     for(const i of completed){
@@ -31,7 +31,10 @@
       if(!replaceRooms&&progress.cleared.includes(+i))continue;
       if(!index(i)||!snap||!Number.isInteger(snap.part)||snap.part<1||
         snap.part>=LongRoute.parts(Worlds[i]).length)continue;
-      if(!progress.rooms[i]||progress.rooms[i].part<snap.part){
+      const prev=progress.rooms[i];
+      const compare=r=>[+!!r.assisted,+!!r.retried,-count(r.letters),count(r.deaths)];
+      const better=(a,b)=>{const left=compare(a),right=compare(b);return (left.map((n,j)=>n-right[j]).find(v=>v!==0)||0)<0};
+      if(!prev||prev.part<snap.part||cloud&&prev.part===snap.part&&better(snap,prev)){
         progress.rooms[i]=checkpoint(snap.part,snap);
       }
     }
